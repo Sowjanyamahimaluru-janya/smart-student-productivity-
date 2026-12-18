@@ -1,0 +1,57 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // User profile document - only the authenticated student can read and write their profile
+    match /users/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+    
+    // Attendance records - scoped strictly by userId
+    match /attendance/{recordId} {
+      allow read, write: if request.auth != null && (
+        resource == null || resource.data.userId == request.auth.uid
+      ) && request.resource.data.userId == request.auth.uid;
+    }
+    
+    // Assignment items - scoped strictly by userId
+    match /assignments/{assignmentId} {
+      allow read, write: if request.auth != null && (
+        resource == null || resource.data.userId == request.auth.uid
+      ) && request.resource.data.userId == request.auth.uid;
+    }
+    
+    // Study sessions & timer logs - scoped strictly by userId
+    match /studySessions/{sessionId} {
+      allow read, write: if request.auth != null && (
+        resource == null || resource.data.userId == request.auth.uid
+      ) && request.resource.data.userId == request.auth.uid;
+    }
+    
+    // Examination records - scoped strictly by userId
+    match /exams/{examId} {
+      allow read, write: if request.auth != null && (
+        resource == null || resource.data.userId == request.auth.uid
+      ) && request.resource.data.userId == request.auth.uid;
+    }
+    
+    // Notifications - scoped strictly by userId
+    match /notifications/{notificationId} {
+      allow read, write: if request.auth != null && (
+        resource == null || resource.data.userId == request.auth.uid
+      ) && request.resource.data.userId == request.auth.uid;
+    }
+    
+    // Revision plans & topics - scoped strictly by userId
+    match /revisionPlans/{planId} {
+      allow read, write: if request.auth != null && (
+        resource == null || resource.data.userId == request.auth.uid
+      ) && request.resource.data.userId == request.auth.uid;
+    }
+
+    // Default deny for unmatched collections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
