@@ -5,13 +5,15 @@ import { assignmentService } from '../services/assignmentService';
 import { studyService } from '../services/studyService';
 import { examService } from '../services/examService';
 import { pdfService } from '../services/pdfService';
-import { 
-  FileText, 
-  Download, 
-  Share2, 
-  CalendarCheck, 
-  Award, 
-  Sparkles
+import { reportService } from '../services/reportService';
+import {
+  FileText,
+  Download,
+  Share2,
+  CalendarCheck,
+  Award,
+  Trash2,
+  History
 } from 'lucide-react';
 
 export const ReportsPage = () => {
@@ -20,20 +22,35 @@ export const ReportsPage = () => {
   const [assignmentsList, setAssignmentsList] = useState([]);
   const [studySessionsList, setStudySessionsList] = useState([]);
   const [examsList, setExamsList] = useState([]);
+  const [savedReports, setSavedReports] = useState([]);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    if (!user?.uid) return;
+    if (!user?.uid) {
+      setAttendanceList([]);
+      setAssignmentsList([]);
+      setStudySessionsList([]);
+      setExamsList([]);
+      setSavedReports([]);
+      return;
+    }
     const unsubAtt = attendanceService.subscribeAttendance(user.uid, setAttendanceList);
     const unsubAss = assignmentService.subscribeAssignments(user.uid, setAssignmentsList);
     const unsubStu = studyService.subscribeSessions(user.uid, setStudySessionsList);
     const unsubExm = examService.subscribeExams(user.uid, setExamsList);
+    const unsubRep = reportService.subscribeReports(user.uid, (items) => {
+      const sorted = [...items].sort(
+        (a, b) => new Date(b.generatedAt || b.createdAt || 0) - new Date(a.generatedAt || a.createdAt || 0)
+      );
+      setSavedReports(sorted);
+    });
 
     return () => {
       unsubAtt();
       unsubAss();
       unsubStu();
       unsubExm();
+      unsubRep();
     };
   }, [user?.uid]);
 
@@ -44,26 +61,47 @@ export const ReportsPage = () => {
   const missedClasses = attendanceStats.missedClasses;
   const overallPct = attendanceStats.hasRecords ? attendanceStats.percentage.toFixed(1) : 'N/A';
 
-  // Overall productivity calculation
+  // Overall productivity calculation (exact match with AnalyticsPage)
   const totalAssignments = assignmentsList.length;
   const completedAssignments = assignmentsList.filter(a => a.completed).length;
   const assignmentPct = totalAssignments > 0 ? Math.round((completedAssignments / totalAssignments) * 100) : 0;
-  const studyStats = studyService.calculateStats(studySessionsList, profile?.dailyGoalHours || 3);
-  
-  const productivityScore = Math.min(100, Math.round(
-    (attendanceStats.hasRecords ? (attendanceStats.percentage / 100) * 35 : 0) +
-    (assignmentPct / 100) * 35 +
-    Math.min(1.0, studyStats.weeklyMinutes / ((profile?.dailyGoalHours || 3) * 60 * 7)) * 30 || 0
-  ));
+  const safeGoalHours = Math.max(1, Number(profile?.dailyGoalHours) || 3);
+  const studyStats = studyService.calculateStats(studySessionsList, safeGoalHours);
+  const isBrandNew = totalClasses === 0 && totalAssignments === 0 && studySessionsList.length === 0;
+  const overallAttRounded = attendanceStats.hasRecords ? Math.round(attendanceStats.percentage) : 0;
+  const targetWeeklyMinutes = safeGoalHours * 60 * 7;
+  const productivityScore = isBrandNew
+    ? 0
+    : Math.min(
+        100,
+        Math.round(
+          (overallAttRounded / 100) * 35 +
+          (assignmentPct / 100) * 35 +
+          Math.min(1.0, studyStats.weeklyMinutes / targetWeeklyMinutes) * 30
+        )
+      );
 
-  const handleDownloadAttendancePDF = () => {
+  const handleDownloadAttendancePDF = async () => {
     pdfService.generateAttendanceReport({
       student: profile || user,
       attendanceList
     });
+    if (user?.uid) {
+      try {
+        await reportService.saveReportRecord(user.uid, {
+          type: 'attendance',
+          title: 'Attendance Report (PDF)',
+          summary: attendanceStats.hasRecords
+            ? `${overallPct}% (${attendedClasses}/${totalClasses} recorded)`
+            : 'No attendance records yet'
+        });
+      } catch (err) {
+        console.warn('Could not log report history:', err);
+      }
+    }
   };
 
-  const handleDownloadProductivityPDF = () => {
+  const handleDownloadProductivityPDF = async () => {
     pdfService.generateProductivityReport({
       student: profile || user,
       attendanceList,
@@ -72,6 +110,25 @@ export const ReportsPage = () => {
       examsList,
       productivityScore
     });
+    if (user?.uid) {
+      try {
+        await reportService.saveReportRecord(user.uid, {
+          type: 'productivity',
+          title: 'Productivity & Performance Report (PDF)',
+          summary: `Score: ${productivityScore}/100 • ${completedAssignments}/${totalAssignments} tasks`
+        });
+      } catch (err) {
+        console.warn('Could not log report history:', err);
+      }
+    }
+  };
+
+  const handleDeleteSavedReport = async (reportId) => {
+    try {
+      await reportService.deleteReportRecord(reportId);
+    } catch (err) {
+      console.error('Failed to delete report record:', err);
+    }
   };
 
   const handleShareReport = async () => {
@@ -88,7 +145,7 @@ export const ReportsPage = () => {
           title: 'Smart Student Academic Report',
           text: summaryText
         });
-      } catch (err) {}
+      } catch (err) { }
     } else {
       navigator.clipboard.writeText(summaryText);
       setCopied(true);
@@ -98,7 +155,7 @@ export const ReportsPage = () => {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-300">
-      
+
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
@@ -125,7 +182,7 @@ export const ReportsPage = () => {
 
       {/* Reports Grid (Attendance PDF & Productivity PDF) */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        
+
         {/* REPORT 1: ATTENDANCE REPORT PDF */}
         <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#E4DBFC] shadow-soft flex flex-col justify-between">
           <div>
@@ -212,6 +269,52 @@ export const ReportsPage = () => {
           </div>
         </div>
 
+      </div>
+
+      {/* Private Saved Report History */}
+      <div className="bg-white rounded-3xl p-6 border border-[#E4DBFC] shadow-soft">
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-base font-bold text-[#241B3D] flex items-center gap-2">
+            <History className="w-5 h-5 text-[#6C4CE3]" />
+            Saved Report History
+          </h2>
+          <span className="text-xs font-semibold px-3 py-1 rounded-full bg-[#F1EDFF] text-[#6C4CE3]">
+            {savedReports.length} Saved
+          </span>
+        </div>
+
+        {savedReports.length > 0 ? (
+          <div className="space-y-2.5">
+            {savedReports.map((rep) => (
+              <div
+                key={rep.id}
+                className="p-3.5 rounded-2xl bg-[#F8F6FF] border border-[#E4DBFC] flex items-center justify-between gap-3 text-xs"
+              >
+                <div className="min-w-0">
+                  <p className="font-bold text-[#241B3D]">{rep.title}</p>
+                  <p className="text-[#756B8A] mt-0.5">{rep.summary}</p>
+                </div>
+                <div className="flex items-center gap-3 flex-shrink-0">
+                  <span className="text-[11px] font-mono text-[#756B8A]">
+                    {rep.generatedAt ? new Date(rep.generatedAt).toLocaleDateString() : ''}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteSavedReport(rep.id)}
+                    className="p-1.5 text-[#756B8A] hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                    title="Delete saved report entry"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs text-[#756B8A] py-4 text-center">
+            No reports generated yet. Download an Attendance or Productivity PDF to record it in your private history.
+          </p>
+        )}
       </div>
 
     </div>

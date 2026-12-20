@@ -1,4 +1,5 @@
 import { dbWrapper } from './firebase';
+import { parseLocalDate, getLocalTodayStart } from '../utils/dateUtils';
 
 const EXAMS_COLLECTION = 'exams';
 const REVISION_COLLECTION = 'revisionPlans';
@@ -39,8 +40,14 @@ export const examService = {
     return await dbWrapper.updateItem(EXAMS_COLLECTION, examId, updates);
   },
 
-  // Delete exam
-  deleteExam: async (examId) => {
+  // Delete exam and its associated revision topics (owned by the same user)
+  deleteExam: async (examId, userId = null) => {
+    if (userId) {
+      const topics = await examService.getRevisionTopics(userId, examId);
+      for (const topic of topics) {
+        await dbWrapper.deleteItem(REVISION_COLLECTION, topic.id);
+      }
+    }
     return await dbWrapper.deleteItem(EXAMS_COLLECTION, examId);
   },
 
@@ -73,16 +80,14 @@ export const examService = {
     return await dbWrapper.deleteItem(REVISION_COLLECTION, topicId);
   },
 
-  // Calculate days remaining
+  // Calculate days remaining (local timezone safe)
   getDaysRemaining: (examDateStr) => {
-    if (!examDateStr) return { days: 0, text: 'No Date', isPast: false, isToday: false };
-    const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const exam = new Date(examDateStr);
-    const examNormalized = new Date(exam.getFullYear(), exam.getMonth(), exam.getDate());
+    const examNormalized = parseLocalDate(examDateStr);
+    if (!examNormalized) return { days: 0, text: 'No Date', isPast: false, isToday: false };
+    const today = getLocalTodayStart();
 
     const diffTime = examNormalized.getTime() - today.getTime();
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
 
     if (diffDays === 0) {
       return { days: 0, text: 'Today', isPast: false, isToday: true };

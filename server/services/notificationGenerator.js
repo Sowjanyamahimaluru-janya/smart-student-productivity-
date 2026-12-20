@@ -14,7 +14,18 @@ export function generateStudentNotifications({
 }) {
   const notifications = [];
   const now = new Date();
-  const todayStr = now.toISOString().split('T')[0];
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+
+  const parseDateOnly = (dateStr) => {
+    if (!dateStr) return null;
+    const raw = String(dateStr).trim().split('T')[0];
+    const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (match) return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    const d = new Date(dateStr);
+    if (Number.isNaN(d.getTime())) return null;
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  };
 
   // 1. Attendance Alerts strictly from recorded Present + Absent sessions
   attendanceList.forEach(subject => {
@@ -71,9 +82,10 @@ export function generateStudentNotifications({
 
     if (!task.dueDate) return;
 
-    const dueDateObj = new Date(task.dueDate);
-    const diffTime = dueDateObj.getTime() - now.getTime();
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    const dueDateObj = parseDateOnly(task.dueDate);
+    if (!dueDateObj) return;
+    const diffTime = dueDateObj.getTime() - today.getTime();
+    const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
 
     if (diffDays < 0) {
       notifications.push({
@@ -101,9 +113,10 @@ export function generateStudentNotifications({
   // 3. Examination Reminders
   examsList.forEach(exam => {
     if (!exam.examDate) return;
-    const examDateObj = new Date(exam.examDate);
-    const diffTime = examDateObj.getTime() - now.getTime();
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    const examDateObj = parseDateOnly(exam.examDate);
+    if (!examDateObj) return;
+    const diffTime = examDateObj.getTime() - today.getTime();
+    const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
 
     if (diffDays >= 0 && diffDays <= 5) {
       notifications.push({

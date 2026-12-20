@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { attendanceService } from '../services/attendanceService';
+import { getLocalDateStr } from '../utils/dateUtils';
 import { PredictionCalculator } from '../components/PredictionCalculator';
 import { Modal } from '../components/Modal';
 import { EmptyState } from '../components/EmptyState';
@@ -41,7 +42,7 @@ export const AttendancePage = () => {
   const [addLoading, setAddLoading] = useState(false);
 
   // Inline Quick Mark Attendance Panel State
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = getLocalDateStr();
   const [quickSubjectId, setQuickSubjectId] = useState('');
   const [quickDate, setQuickDate] = useState(todayStr);
   const [quickStatus, setQuickStatus] = useState('present');
@@ -75,9 +76,13 @@ export const AttendancePage = () => {
   const [editError, setEditError] = useState('');
   const [editLoading, setEditLoading] = useState(false);
 
-  // Subscribe to user's attendance records from Firestore / localStorage adapter
+  // Subscribe to user's attendance records from Firestore (UID-isolated)
   useEffect(() => {
-    if (!user?.uid) return;
+    if (!user?.uid) {
+      setSubjects([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     const unsubscribe = attendanceService.subscribeAttendance(user.uid, (data) => {
       setSubjects(data);

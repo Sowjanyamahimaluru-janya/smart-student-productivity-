@@ -43,7 +43,11 @@ export const NotificationProvider = ({ children }) => {
 
   const deleteNotification = async (id) => {
     await notificationService.deleteNotification(id);
-    setNotifications(prev => prev.filter(n => n.id !== id));
+    setNotifications(prev => {
+      const next = prev.filter(n => n.id !== id);
+      setUnreadCount(next.filter(n => !n.read).length);
+      return next;
+    });
   };
 
   const syncStudentNotifications = async (academicData) => {

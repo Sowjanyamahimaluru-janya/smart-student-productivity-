@@ -1,4 +1,5 @@
 import { dbWrapper } from './firebase';
+import { parseLocalDate, getLocalTodayStart } from '../utils/dateUtils';
 
 const ASSIGNMENTS_COLLECTION = 'assignments';
 
@@ -54,24 +55,21 @@ export const assignmentService = {
     return await dbWrapper.deleteItem(ASSIGNMENTS_COLLECTION, assignmentId);
   },
 
-  // Helper: check if due tomorrow or today
+  // Helper: check if due tomorrow or today (local timezone safe)
   isDueTomorrowOrToday: (dueDateStr) => {
-    if (!dueDateStr) return false;
-    const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const due = new Date(dueDateStr);
-    const dueNormalized = new Date(due.getFullYear(), due.getMonth(), due.getDate());
+    const dueNormalized = parseLocalDate(dueDateStr);
+    if (!dueNormalized) return false;
+    const today = getLocalTodayStart();
     const diffDays = Math.round((dueNormalized - today) / (1000 * 60 * 60 * 24));
     return diffDays === 0 || diffDays === 1;
   },
 
-  // Helper: check if overdue
+  // Helper: check if overdue (local timezone safe)
   isOverdue: (dueDateStr, completed) => {
     if (completed || !dueDateStr) return false;
-    const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const due = new Date(dueDateStr);
-    const dueNormalized = new Date(due.getFullYear(), due.getMonth(), due.getDate());
+    const dueNormalized = parseLocalDate(dueDateStr);
+    if (!dueNormalized) return false;
+    const today = getLocalTodayStart();
     return dueNormalized < today;
   }
 };

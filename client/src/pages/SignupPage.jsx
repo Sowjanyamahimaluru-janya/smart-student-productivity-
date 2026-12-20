@@ -17,7 +17,7 @@ export const SignupPage = () => {
     password: '',
     confirmPassword: '',
     department: 'Computer Science & Engineering',
-    academicYear: '3rd Year'
+    academicYear: '3rd Year (Junior)'
   });
 
   const [errors, setErrors] = useState({});
@@ -100,8 +100,12 @@ export const SignupPage = () => {
 
     setLoading(true);
     try {
-      // Step 1: Request email verification OTP
-      const otpRes = await authService.sendVerificationOtp(formData.email, formData.studentName);
+      // Step 1: Verify local email/roll availability and request email verification OTP
+      const otpRes = await authService.sendVerificationOtp(
+        formData.email,
+        formData.studentName,
+        formData.rollNumber
+      );
       if (otpRes.debugOtp) {
         setDebugOtp(otpRes.debugOtp);
       }
@@ -147,7 +151,7 @@ export const SignupPage = () => {
 
   return (
     <div className="min-h-screen bg-[#F8F6FF] flex flex-col justify-center py-12 sm:px-6 lg:px-8">
-      
+
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
         <Link to="/" className="inline-flex items-center gap-2 mb-2">
           <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[#5133B8] to-[#A78BFA] flex items-center justify-center text-white shadow-md shadow-[#6C4CE3]/20">
@@ -164,7 +168,7 @@ export const SignupPage = () => {
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-xl px-4">
         <div className="bg-white py-8 px-6 shadow-soft rounded-3xl sm:px-10 border border-[#E4DBFC]">
-          
+
           {serverError && (
             <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
               <ShieldAlert className="w-5 h-5 flex-shrink-0" />
@@ -173,7 +177,7 @@ export const SignupPage = () => {
           )}
 
           <form onSubmit={handleInitialSubmit} className="space-y-4">
-            
+
             {/* Student Name */}
             <div>
               <label className="block text-xs font-bold text-[#241B3D] uppercase tracking-wider mb-1">
@@ -185,7 +189,7 @@ export const SignupPage = () => {
                 </div>
                 <input
                   type="text"
-                  placeholder="e.g. Sowjanya Sharma"
+                  placeholder="Enter your full name"
                   value={formData.studentName}
                   onChange={(e) => setFormData({ ...formData, studentName: e.target.value })}
                   className="block w-full pl-10 pr-3 py-2.5 sm:text-sm border border-[#E4DBFC] rounded-xl focus:ring-2 focus:ring-[#6C4CE3] focus:border-[#6C4CE3] bg-white"
@@ -206,7 +210,7 @@ export const SignupPage = () => {
                   </div>
                   <input
                     type="text"
-                    placeholder="e.g. 21CS108"
+                    placeholder="Enter your roll number"
                     value={formData.rollNumber}
                     onChange={(e) => setFormData({ ...formData, rollNumber: e.target.value.toUpperCase() })}
                     className="block w-full pl-9 pr-3 py-2.5 sm:text-sm border border-[#E4DBFC] rounded-xl focus:ring-2 focus:ring-[#6C4CE3] bg-white uppercase font-mono"

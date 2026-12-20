@@ -4,6 +4,7 @@ import { attendanceService } from '../services/attendanceService';
 import { assignmentService } from '../services/assignmentService';
 import { studyService } from '../services/studyService';
 import { examService } from '../services/examService';
+import { getLocalDateStr, getLocalTodayStart } from '../utils/dateUtils';
 import { 
   BarChart, 
   Bar, 
@@ -40,7 +41,14 @@ export const AnalyticsPage = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!user?.uid) return;
+    if (!user?.uid) {
+      setAttendanceList([]);
+      setAssignmentsList([]);
+      setStudySessionsList([]);
+      setExamsList([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
 
     const unsubAtt = attendanceService.subscribeAttendance(user.uid, setAttendanceList);
@@ -81,23 +89,24 @@ export const AnalyticsPage = () => {
   // 2. Study Hours Metrics
   const studyStats = studyService.calculateStats(studySessionsList, profile?.dailyGoalHours || 3);
 
-  // Group study sessions over the last 7 days for daily graph
+  // Group study sessions over the last 7 days for daily graph (local calendar dates)
   const last7Days = [];
+  const todayLocal = getLocalTodayStart();
   for (let i = 6; i >= 0; i--) {
-    const d = new Date();
+    const d = new Date(todayLocal);
     d.setDate(d.getDate() - i);
-    const dateStr = d.toISOString().split('T')[0];
+    const dateStr = getLocalDateStr(d);
     const dayLabel = d.toLocaleDateString('en-US', { weekday: 'short' });
 
     const dayMinutes = studySessionsList
-      .filter(s => (s.date || s.createdAt?.split('T')[0]) === dateStr)
+      .filter(s => (s.date || (s.createdAt ? getLocalDateStr(new Date(s.createdAt)) : '')) === dateStr)
       .reduce((acc, curr) => acc + (Number(curr.durationMinutes) || 0), 0);
 
     last7Days.push({
       day: dayLabel,
       date: dateStr,
       hours: Number((dayMinutes / 60).toFixed(1)),
-      target: profile?.dailyGoalHours || 3
+      target: Math.max(1, Number(profile?.dailyGoalHours) || 3)
     });
   }
 
@@ -117,8 +126,9 @@ export const AnalyticsPage = () => {
   // 4. Overall Productivity Score Calculation (0 - 100)
   const attendanceScorePart = (overallAttendancePct / 100) * 35;
   const assignmentScorePart = (assignmentCompletionPct / 100) * 35;
-  const targetWeeklyMinutes = (profile?.dailyGoalHours || 3) * 60 * 7;
-  const studyScorePart = Math.min(1.0, (studyStats.weeklyMinutes / (targetWeeklyMinutes || 1))) * 30;
+  const safeGoalHours = Math.max(1, Number(profile?.dailyGoalHours) || 3);
+  const targetWeeklyMinutes = safeGoalHours * 60 * 7;
+  const studyScorePart = Math.min(1.0, (studyStats.weeklyMinutes / targetWeeklyMinutes)) * 30;
   
   const isBrandNew = totalClasses === 0 && totalAssignments === 0 && studySessionsList.length === 0;
   const productivityScore = isBrandNew ? 0 : Math.min(100, Math.round(attendanceScorePart + assignmentScorePart + studyScorePart));

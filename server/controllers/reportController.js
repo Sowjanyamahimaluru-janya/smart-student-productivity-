@@ -89,7 +89,7 @@ export const generateAnalyticsReport = (req, res) => {
     // Attendance weight: 35%, Assignments weight: 35%, Study consistency weight: 30%
     const attendanceComponent = hasAttendanceRecords ? (overallAttendancePct / 100) * 35 : 0;
     const assignmentComponent = (assignmentCompletionPct / 100) * 35;
-    const studyGoalHours = (student && student.dailyGoalHours) || 3;
+    const studyGoalHours = Math.max(1, Number(student && student.dailyGoalHours) || 3);
     const studyComponent = Math.min(1, totalStudyMinutes / (studyGoalHours * 60 * 7)) * 30;
     const isBrandNew = !hasAttendanceRecords && totalAssignments === 0 && totalStudyMinutes === 0;
     const productivityScore = isBrandNew

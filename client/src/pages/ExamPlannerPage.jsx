@@ -42,7 +42,12 @@ export const ExamPlannerPage = () => {
   const [newTopicPriority, setNewTopicPriority] = useState('Medium');
 
   useEffect(() => {
-    if (!user?.uid) return;
+    if (!user?.uid) {
+      setExams([]);
+      setRevisionTopics([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     const unsubscribe = examService.subscribeExams(user.uid, (data) => {
       // Sort chronologically
@@ -79,9 +84,9 @@ export const ExamPlannerPage = () => {
   };
 
   const handleDeleteExam = async (examId) => {
-    if (window.confirm('Are you sure you want to delete this examination schedule?')) {
+    if (window.confirm('Are you sure you want to delete this examination schedule and its revision topics?')) {
       try {
-        await examService.deleteExam(examId);
+        await examService.deleteExam(examId, user?.uid);
       } catch (err) {
         console.error('Failed to delete exam:', err);
       }
@@ -104,6 +109,7 @@ export const ExamPlannerPage = () => {
   // Revision topics management
   const openRevisionPlanner = async (exam) => {
     setSelectedExamForRevision(exam);
+    setRevisionTopics([]);
     setShowRevisionModal(true);
     try {
       const topics = await examService.getRevisionTopics(user.uid, exam.id);
@@ -419,7 +425,12 @@ export const ExamPlannerPage = () => {
       {/* ========================================================================= */}
       <Modal
         isOpen={showRevisionModal}
-        onClose={() => setShowRevisionModal(false)}
+        onClose={() => {
+          setShowRevisionModal(false);
+          setSelectedExamForRevision(null);
+          setRevisionTopics([]);
+          setNewTopicName('');
+        }}
         title={`Revision Planner: ${selectedExamForRevision?.subjectName || ''}`}
         maxWidth="max-w-xl"
       >

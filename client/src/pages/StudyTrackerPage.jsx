@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { studyService } from '../services/studyService';
+import { getLocalDateStr } from '../utils/dateUtils';
 import { useTimer } from '../hooks/useTimer';
 import { CircularProgress } from '../components/CircularProgress';
 import { Modal } from '../components/Modal';
@@ -32,7 +33,7 @@ export const StudyTrackerPage = () => {
   const [showManualModal, setShowManualModal] = useState(false);
   const [manualSubject, setManualSubject] = useState('');
   const [manualDuration, setManualDuration] = useState(45);
-  const [manualDate, setManualDate] = useState(new Date().toISOString().split('T')[0]);
+  const [manualDate, setManualDate] = useState(getLocalDateStr());
   const [manualNotes, setManualNotes] = useState('');
 
   // Daily Goal Settings Modal
@@ -48,15 +49,15 @@ export const StudyTrackerPage = () => {
       confetti({ particleCount: 70, spread: 60, origin: { y: 0.6 } });
     } catch (e) {}
 
-    if (completedMode === 'pomodoro') {
-      // Prompt user to save the 25 min pomodoro session
+    if (completedMode === 'pomodoro' && user?.uid) {
+      // Save the completed 25 min pomodoro session under the authenticated user
       studyService.logSession(user.uid, {
         subject: sessionSubject || 'Pomodoro Focus Session',
         durationMinutes: 25,
-        date: new Date().toISOString().split('T')[0],
+        date: getLocalDateStr(),
         type: 'pomodoro',
         notes: 'Completed 25m Pomodoro block'
-      });
+      }).catch((err) => console.error('Failed to auto-log pomodoro session:', err));
     }
   };
 
@@ -74,7 +75,11 @@ export const StudyTrackerPage = () => {
 
   // Subscribe to study sessions
   useEffect(() => {
-    if (!user?.uid) return;
+    if (!user?.uid) {
+      setSessions([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     const unsubscribe = studyService.subscribeSessions(user.uid, (data) => {
       // Newest first
@@ -99,7 +104,7 @@ export const StudyTrackerPage = () => {
       await studyService.logSession(user.uid, {
         subject: sessionSubject || 'Study Session',
         durationMinutes: minutes,
-        date: new Date().toISOString().split('T')[0],
+        date: getLocalDateStr(),
         type: mode,
         notes: `Logged from ${mode} timer`
       });
@@ -170,7 +175,10 @@ export const StudyTrackerPage = () => {
         <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={() => setShowGoalModal(true)}
+            onClick={() => {
+              setDailyGoalHoursInput(profile?.dailyGoalHours || 3);
+              setShowGoalModal(true);
+            }}
             className="px-3.5 py-2.5 rounded-xl border border-[#E4DBFC] bg-white hover:bg-[#F8F6FF] text-[#241B3D] font-bold text-xs shadow-soft transition-all"
           >
             Daily Goal ({profile?.dailyGoalHours || 3}h)

@@ -1,4 +1,5 @@
 import { dbWrapper } from './firebase';
+import { getLocalDateStr, parseLocalDate, getLocalTodayStart } from '../utils/dateUtils';
 
 const STUDY_COLLECTION = 'studySessions';
 
@@ -19,7 +20,7 @@ export const studyService = {
   },
 
   // Log session
-  logSession: async (userId, { subject, durationMinutes, date = new Date().toISOString().split('T')[0], notes = '', type = 'stopwatch' }) => {
+  logSession: async (userId, { subject, durationMinutes, date = getLocalDateStr(), notes = '', type = 'stopwatch' }) => {
     const session = {
       userId,
       subject: subject ? subject.trim() : 'General Study',
@@ -37,10 +38,11 @@ export const studyService = {
     return await dbWrapper.deleteItem(STUDY_COLLECTION, sessionId);
   },
 
-  // Calculate actual statistics from saved sessions
+  // Calculate actual statistics from saved sessions using local calendar dates
   calculateStats: (sessions = [], dailyGoalHours = 3) => {
-    const now = new Date();
-    const todayStr = now.toISOString().split('T')[0];
+    const safeGoalHours = Math.max(1, Number(dailyGoalHours) || 3);
+    const now = getLocalTodayStart();
+    const todayStr = getLocalDateStr(now);
 
     // Calculate start of week (Monday)
     const dayOfWeek = (now.getDay() + 6) % 7; // Mon = 0, Sun = 6
@@ -60,19 +62,20 @@ export const studyService = {
 
     sessions.forEach(s => {
       const minutes = Number(s.durationMinutes) || 0;
-      const sDateStr = s.date || (s.createdAt ? s.createdAt.split('T')[0] : '');
+      const rawDate = s.date || (s.createdAt ? getLocalDateStr(new Date(s.createdAt)) : '');
+      const sDateObj = parseLocalDate(rawDate);
+      const sDateStr = sDateObj ? getLocalDateStr(sDateObj) : '';
       if (sDateStr) sessionDateMap.add(sDateStr);
 
       if (sDateStr === todayStr) {
         todayMinutes += minutes;
       }
 
-      const sDateObj = new Date(sDateStr);
-      if (sDateObj >= startOfWeek) {
+      if (sDateObj && sDateObj >= startOfWeek && sDateObj <= now) {
         weeklyMinutes += minutes;
       }
 
-      if (sDateObj >= startOfMonth) {
+      if (sDateObj && sDateObj >= startOfMonth && sDateObj <= now) {
         monthlyMinutes += minutes;
       }
     });
@@ -88,7 +91,7 @@ export const studyService = {
     }
 
     while (true) {
-      const dateStr = checkDate.toISOString().split('T')[0];
+      const dateStr = getLocalDateStr(checkDate);
       if (sessionDateMap.has(dateStr)) {
         streak++;
         checkDate.setDate(checkDate.getDate() - 1);
@@ -97,7 +100,7 @@ export const studyService = {
       }
     }
 
-    const dailyGoalMinutes = dailyGoalHours * 60;
+    const dailyGoalMinutes = safeGoalHours * 60;
     const todayProgressPct = Math.min(100, Math.round((todayMinutes / (dailyGoalMinutes || 1)) * 100));
 
     return {
@@ -111,7 +114,7 @@ export const studyService = {
       monthlyHours: (monthlyMinutes / 60).toFixed(1),
       streak,
       dailyGoalMinutes,
-      dailyGoalHours,
+      dailyGoalHours: safeGoalHours,
       todayProgressPct
     };
   }

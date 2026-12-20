@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
 import { attendanceService } from '../services/attendanceService';
@@ -27,6 +27,7 @@ import {
 export const DashboardPage = () => {
   const { user, profile } = useAuth();
   const { syncStudentNotifications } = useNotifications();
+  const navigate = useNavigate();
 
   const [loading, setLoading] = useState(true);
   const [attendanceList, setAttendanceList] = useState([]);
@@ -38,7 +39,14 @@ export const DashboardPage = () => {
   const [taskFilter, setTaskFilter] = useState('all'); // 'all' | 'urgent' | 'pending' | 'due_soon'
 
   useEffect(() => {
-    if (!user?.uid) return;
+    if (!user?.uid) {
+      setAttendanceList([]);
+      setAssignmentsList([]);
+      setStudySessionsList([]);
+      setExamsList([]);
+      setLoading(false);
+      return;
+    }
 
     let unsubAttendance = () => {};
     let unsubAssignments = () => {};
@@ -80,17 +88,20 @@ export const DashboardPage = () => {
     };
   }, [user?.uid]);
 
-  // Sync dynamic notifications whenever academic data updates
+  // Sync dynamic notifications whenever academic data updates (debounced per user)
   useEffect(() => {
     if (!user?.uid) return;
-    const studyStats = studyService.calculateStats(studySessionsList, profile?.dailyGoalHours || 3);
-    syncStudentNotifications({
-      attendanceList,
-      assignmentsList,
-      examsList,
-      todayStudyMinutes: studyStats.todayMinutes,
-      dailyGoalHours: profile?.dailyGoalHours || 3
-    });
+    const timer = setTimeout(() => {
+      const studyStats = studyService.calculateStats(studySessionsList, profile?.dailyGoalHours || 3);
+      syncStudentNotifications({
+        attendanceList,
+        assignmentsList,
+        examsList,
+        todayStudyMinutes: studyStats.todayMinutes,
+        dailyGoalHours: profile?.dailyGoalHours || 3
+      });
+    }, 150);
+    return () => clearTimeout(timer);
   }, [user?.uid, attendanceList, assignmentsList, examsList, studySessionsList, profile?.dailyGoalHours]);
 
   // Calculate Attendance Overview strictly from recorded Present + Absent sessions
@@ -439,7 +450,7 @@ export const DashboardPage = () => {
                 : "All caught up for this filter! Select 'All' to see completed assignments."
             }
             actionText={assignmentsList.length === 0 ? "Add First Assignment" : null}
-            onAction={() => window.location.href = '/assignments'}
+            onAction={() => navigate('/assignments')}
           />
         )}
       </div>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Link } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { NotificationProvider } from './context/NotificationContext';
 import { MainLayout } from './layouts/MainLayout';
@@ -49,6 +49,41 @@ const PublicRoute = ({ children }) => {
   return children;
 };
 
+// Public-or-authenticated route wrapper (preserves MainLayout for signed-in users)
+const AboutRoute = () => {
+  const { user, loading } = useAuth();
+  if (loading) return null;
+  if (user) {
+    return (
+      <MainLayout>
+        <AboutPage />
+      </MainLayout>
+    );
+  }
+  return (
+    <div className="min-h-screen bg-[#F8F6FF] text-[#241B3D]">
+      <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-[#E4DBFC]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+          <Link to="/" className="font-extrabold text-[#241B3D] text-lg hover:text-[#6C4CE3] transition-colors">
+            SmartStudent
+          </Link>
+          <div className="flex items-center gap-3">
+            <Link to="/login" className="text-sm font-semibold text-[#241B3D] hover:text-[#6C4CE3] px-4 py-2 rounded-xl hover:bg-[#F1EDFF] transition-colors">
+              Log In
+            </Link>
+            <Link to="/signup" className="text-sm font-semibold text-white bg-[#6C4CE3] hover:bg-[#5133B8] px-5 py-2 rounded-xl shadow-sm transition-all">
+              Sign Up Free
+            </Link>
+          </div>
+        </div>
+      </header>
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <AboutPage />
+      </main>
+    </div>
+  );
+};
+
 export function App() {
   return (
     <BrowserRouter>
@@ -70,7 +105,7 @@ export function App() {
             <Route path="/reports" element={<ProtectedRoute><ReportsPage /></ProtectedRoute>} />
             <Route path="/notifications" element={<ProtectedRoute><NotificationsPage /></ProtectedRoute>} />
             <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
-            <Route path="/about" element={<ProtectedRoute><AboutPage /></ProtectedRoute>} />
+            <Route path="/about" element={<AboutRoute />} />
 
             {/* Catch-all */}
             <Route path="*" element={<Navigate to="/" replace />} />

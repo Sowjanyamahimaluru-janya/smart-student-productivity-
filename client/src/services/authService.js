@@ -1,4 +1,4 @@
-import { authServiceWrapper, dbWrapper } from './firebase';
+import { authServiceWrapper, dbWrapper, isRealFirebaseConfigured } from './firebase';
 
 const USERS_COLLECTION = 'users';
 
@@ -37,15 +37,17 @@ export const authService = {
   loginStudent: async (identifier, password) => {
     let emailToUse = identifier.trim();
 
-    // If identifier doesn't look like an email, lookup by rollNumber
+    // If identifier doesn't look like an email, lookup by rollNumber (local fallback only;
+    // real Firebase rules intentionally block unauthenticated cross-user queries on `users`).
     if (!identifier.includes('@')) {
-      const users = await dbWrapper.getItems(USERS_COLLECTION, [
-        { field: 'rollNumber', op: '==', value: identifier.trim().toUpperCase() }
-      ]);
-      if (!users || users.length === 0) {
+      if (isRealFirebaseConfigured) {
+        throw new Error('Please log in using your registered email address.');
+      }
+      const matchedEmail = authServiceWrapper.findEmailByRollNumberLocal(identifier.trim());
+      if (!matchedEmail) {
         throw new Error(`No student account found with Roll Number "${identifier}".`);
       }
-      emailToUse = users[0].email;
+      emailToUse = matchedEmail;
     }
 
     const cred = await authServiceWrapper.signInWithEmail(emailToUse, password);
@@ -63,9 +65,14 @@ export const authService = {
     return await dbWrapper.getDocById(USERS_COLLECTION, uid);
   },
 
-  // Update profile
+  // Update profile (uses merge upsert so missing profile docs never crash)
   updateStudentProfile: async (uid, data) => {
-    return await dbWrapper.updateItem(USERS_COLLECTION, uid, data);
+    const payload = { ...data, uid, updatedAt: new Date().toISOString() };
+    const result = await dbWrapper.setItem(USERS_COLLECTION, uid, payload, true);
+    if (!isRealFirebaseConfigured) {
+      authServiceWrapper.syncLocalUserMetadata(uid, payload);
+    }
+    return result;
   },
 
   // Update password
@@ -74,7 +81,10 @@ export const authService = {
   },
 
   // Send verification OTP via backend API
-  sendVerificationOtp: async (email, studentName) => {
+  sendVerificationOtp: async (email, studentName, rollNumber = '') => {
+    if (!isRealFirebaseConfigured) {
+      authServiceWrapper.checkLocalAccountAvailability(email, rollNumber);
+    }
     try {
       const response = await fetch('/api/auth/send-otp', {
         method: 'POST',
@@ -114,8 +124,16 @@ export const authService = {
     }
   },
 
-  // Forgot password OTP
+  // Forgot password OTP / Firebase password reset email
   requestPasswordReset: async (email) => {
+    if (isRealFirebaseConfigured) {
+      await authServiceWrapper.sendFirebasePasswordReset(email.trim());
+      return {
+        success: true,
+        firebaseEmailSent: true,
+        message: `Password reset email sent to ${email}. Please check your inbox.`
+      };
+    }
     try {
       const response = await fetch('/api/auth/forgot-password', {
         method: 'POST',
@@ -142,20 +160,18 @@ export const authService = {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Password reset failed');
+      // In local fallback mode, persist the new hashed password for the local account
+      if (!isRealFirebaseConfigured) {
+        await authServiceWrapper.resetLocalPasswordByEmail(email, newPassword);
+      }
       return data;
     } catch (err) {
       const stored = sessionStorage.getItem(`reset_otp_${email.toLowerCase()}`);
       if (stored && stored === otp.trim()) {
         sessionStorage.removeItem(`reset_otp_${email.toLowerCase()}`);
-        // Also update stored mock user if present
-        const raw = localStorage.getItem('smart_student_auth_users');
-        if (raw) {
-          const users = JSON.parse(raw);
-          const u = users.find(x => x.email.toLowerCase() === email.toLowerCase());
-          if (u) {
-            u.password = newPassword;
-            localStorage.setItem('smart_student_auth_users', JSON.stringify(users));
-          }
+        // Also update stored local auth user password (hashed, never touches academic records)
+        if (!isRealFirebaseConfigured) {
+          await authServiceWrapper.resetLocalPasswordByEmail(email, newPassword);
         }
         return { success: true };
       }

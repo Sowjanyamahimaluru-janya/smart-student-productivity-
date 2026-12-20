@@ -40,7 +40,11 @@ export const AssignmentsPage = () => {
   const [sortBy, setSortBy] = useState('deadline'); // 'deadline' | 'priority'
 
   useEffect(() => {
-    if (!user?.uid) return;
+    if (!user?.uid) {
+      setAssignments([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     const unsubscribe = assignmentService.subscribeAssignments(user.uid, (data) => {
       setAssignments(data);
@@ -49,9 +53,16 @@ export const AssignmentsPage = () => {
     return () => unsubscribe();
   }, [user?.uid]);
 
+  // Form error feedback
+  const [formError, setFormError] = useState('');
+
   const handleSaveAssignment = async (e) => {
     e.preventDefault();
-    if (!formData.title.trim() || !formData.subject.trim()) return;
+    setFormError('');
+    if (!formData.title.trim() || !formData.subject.trim()) {
+      setFormError('Title and Subject are required.');
+      return;
+    }
 
     try {
       if (editingTask) {
@@ -71,6 +82,7 @@ export const AssignmentsPage = () => {
       });
     } catch (err) {
       console.error('Failed to save assignment:', err);
+      setFormError(err.message || 'Failed to save assignment. Please try again.');
     }
   };
 
@@ -322,6 +334,12 @@ export const AssignmentsPage = () => {
         title={editingTask ? "Edit Assignment" : "Add New Assignment"}
       >
         <form onSubmit={handleSaveAssignment} className="space-y-4">
+          {formError && (
+            <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+              <span>{formError}</span>
+            </div>
+          )}
           <div>
             <label className="block text-xs font-bold text-[#241B3D] uppercase tracking-wider mb-1">
               Assignment Title *

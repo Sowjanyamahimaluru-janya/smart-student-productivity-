@@ -2,16 +2,16 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { authService } from '../services/authService';
-import { 
-  GraduationCap, 
-  Mail, 
-  Lock, 
-  Eye, 
-  EyeOff, 
-  ArrowRight, 
-  ShieldAlert, 
-  KeyRound, 
-  CheckCircle2 
+import {
+  GraduationCap,
+  Mail,
+  Lock,
+  Eye,
+  EyeOff,
+  ArrowRight,
+  ShieldAlert,
+  KeyRound,
+  CheckCircle2
 } from 'lucide-react';
 import { Modal } from '../components/Modal';
 
@@ -36,6 +36,7 @@ export const LoginPage = () => {
   const [forgotError, setForgotError] = useState('');
   const [forgotLoading, setForgotLoading] = useState(false);
   const [forgotSuccess, setForgotSuccess] = useState(false);
+  const [forgotSuccessMsg, setForgotSuccessMsg] = useState('');
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -73,6 +74,11 @@ export const LoginPage = () => {
     setForgotLoading(true);
     try {
       const res = await authService.requestPasswordReset(forgotEmail.trim());
+      if (res.firebaseEmailSent) {
+        setForgotSuccessMsg(`Password reset link sent to ${forgotEmail.trim()}. Please check your inbox.`);
+        setForgotSuccess(true);
+        return;
+      }
       if (res.debugOtp) {
         setDebugResetOtp(res.debugOtp);
       }
@@ -105,6 +111,7 @@ export const LoginPage = () => {
     setForgotLoading(true);
     try {
       await authService.resetPasswordWithOtp(forgotEmail.trim(), resetOtp.trim(), newPassword);
+      setForgotSuccessMsg('You can now sign in using your new credentials.');
       setForgotSuccess(true);
       setTimeout(() => {
         setShowForgotModal(false);
@@ -120,7 +127,7 @@ export const LoginPage = () => {
 
   return (
     <div className="min-h-screen bg-[#F8F6FF] flex flex-col justify-center py-12 sm:px-6 lg:px-8">
-      
+
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
         <Link to="/" className="inline-flex items-center gap-2 mb-2">
           <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[#5133B8] to-[#A78BFA] flex items-center justify-center text-white shadow-md shadow-[#6C4CE3]/20">
@@ -137,7 +144,7 @@ export const LoginPage = () => {
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md px-4">
         <div className="bg-white py-8 px-6 shadow-soft rounded-3xl sm:px-10 border border-[#E4DBFC]">
-          
+
           {error && (
             <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
               <ShieldAlert className="w-5 h-5 flex-shrink-0" />
@@ -146,7 +153,7 @@ export const LoginPage = () => {
           )}
 
           <form onSubmit={handleLogin} className="space-y-4">
-            
+
             {/* Email ID or Roll Number */}
             <div>
               <label className="block text-xs font-bold text-[#241B3D] uppercase tracking-wider mb-1">
@@ -158,7 +165,7 @@ export const LoginPage = () => {
                 </div>
                 <input
                   type="text"
-                  placeholder="student@college.edu or 21CS108"
+                  placeholder="you@college.edu or your roll number"
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
                   className="block w-full pl-10 pr-3 py-2.5 sm:text-sm border border-[#E4DBFC] rounded-xl focus:ring-2 focus:ring-[#6C4CE3] bg-white"
@@ -236,6 +243,8 @@ export const LoginPage = () => {
           setShowForgotModal(false);
           setForgotStep(1);
           setForgotError('');
+          setForgotSuccess(false);
+          setForgotSuccessMsg('');
         }}
         title="Reset Password"
         maxWidth="max-w-md"
@@ -245,9 +254,9 @@ export const LoginPage = () => {
             <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-3">
               <CheckCircle2 className="w-7 h-7" />
             </div>
-            <h4 className="text-base font-bold text-slate-800">Password Reset Successful!</h4>
+            <h4 className="text-base font-bold text-[#241B3D]">Password Reset Sent!</h4>
             <p className="text-xs text-[#756B8A] mt-1">
-              You can now sign in using your new credentials.
+              {forgotSuccessMsg || 'You can now sign in using your new credentials.'}
             </p>
           </div>
         ) : forgotStep === 1 ? (

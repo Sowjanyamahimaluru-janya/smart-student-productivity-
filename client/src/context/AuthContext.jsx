@@ -1,6 +1,6 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { authService } from '../services/authService';
-import { authServiceWrapper, dbWrapper } from '../services/firebase';
+import { authServiceWrapper } from '../services/firebase';
 
 const AuthContext = createContext(null);
 
@@ -8,27 +8,39 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
+  const authSeqRef = useRef(0);
 
-  // Initialize and observe auth state
+  // Initialize and observe auth state (guarded against stale async profile fetches)
   useEffect(() => {
     const unsubscribe = authServiceWrapper.onAuthStateChange(async (firebaseUser) => {
+      const seq = ++authSeqRef.current;
       try {
         if (firebaseUser) {
           setUser(firebaseUser);
           const studentProfile = await authService.getStudentProfile(firebaseUser.uid);
-          setProfile(studentProfile);
+          if (seq === authSeqRef.current) {
+            setProfile(studentProfile);
+          }
         } else {
-          setUser(null);
-          setProfile(null);
+          if (seq === authSeqRef.current) {
+            setUser(null);
+            setProfile(null);
+          }
         }
       } catch (err) {
         console.error('Error fetching student profile on auth change:', err);
+        if (seq === authSeqRef.current && !firebaseUser) {
+          setProfile(null);
+        }
       } finally {
-        setLoading(false);
+        if (seq === authSeqRef.current) {
+          setLoading(false);
+        }
       }
     });
 
     return () => {
+      authSeqRef.current++;
       if (typeof unsubscribe === 'function') unsubscribe();
     };
   }, []);
@@ -70,8 +82,12 @@ export const AuthProvider = ({ children }) => {
 
   const updateProfile = async (updates) => {
     if (!user) throw new Error('No student authenticated');
-    await authService.updateStudentProfile(user.uid, updates);
-    setProfile(prev => ({ ...prev, ...updates }));
+    const payload = {
+      ...updates,
+      email: profile?.email || user.email
+    };
+    await authService.updateStudentProfile(user.uid, payload);
+    setProfile(prev => ({ ...(prev || {}), ...payload, uid: user.uid }));
   };
 
   const changePassword = async (newPassword) => {

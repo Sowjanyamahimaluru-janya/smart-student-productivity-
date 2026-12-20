@@ -112,66 +112,48 @@ export const LandingPage = () => {
             </div>
           </div>
 
-          {/* Interactive Visual Dashboard Preview Card */}
-          <div className="mt-14 max-w-5xl mx-auto rounded-3xl bg-white p-4 sm:p-6 shadow-elevated border border-[#E4DBFC] relative">
-            <div className="flex items-center justify-between pb-4 border-b border-[#F1EDFF] mb-6">
+          {/* Clean Module Overview (No hardcoded/demo statistics) */}
+          <div className="mt-14 max-w-5xl mx-auto rounded-3xl bg-white p-5 sm:p-6 shadow-elevated border border-[#E4DBFC]">
+            <div className="flex items-center justify-between pb-4 border-b border-[#F1EDFF] mb-5">
               <div className="flex items-center gap-2">
                 <div className="w-3 h-3 rounded-full bg-rose-400" />
                 <div className="w-3 h-3 rounded-full bg-amber-400" />
                 <div className="w-3 h-3 rounded-full bg-emerald-400" />
-                <span className="text-xs font-mono text-slate-400 ml-2">student-dashboard.preview</span>
+                <span className="text-xs font-semibold text-[#756B8A] ml-2">Your Personal Academic Workspace</span>
               </div>
-              <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                Attendance 84% • On Track (≥ 75%)
+              <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-[#F1EDFF] text-[#6C4CE3] border border-[#E4DBFC]">
+                Private per Account
               </span>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {/* Preview Stat 1 */}
-              <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200">
-                <p className="text-xs font-semibold text-emerald-800">Attendance Overview</p>
-                <div className="flex items-baseline gap-2 mt-1">
-                  <span className="text-3xl font-extrabold text-emerald-700">84.2%</span>
-                  <span className="text-xs font-bold text-emerald-600 bg-emerald-100 px-2 py-0.5 rounded-full">Good</span>
-                </div>
-                <p className="text-[11px] text-emerald-800 mt-2">
-                  48 attended • 9 missed • Total 57 classes
-                </p>
-              </div>
-
-              {/* Preview Stat 2 */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="p-4 rounded-2xl bg-[#F8F6FF] border border-[#E4DBFC]">
-                <p className="text-xs font-semibold text-[#5133B8]">Today's Study Tracker</p>
-                <div className="flex items-baseline gap-2 mt-1">
-                  <span className="text-3xl font-extrabold text-[#6C4CE3]">2h 45m</span>
-                  <span className="text-xs font-bold text-[#6C4CE3] bg-[#F1EDFF] px-2 py-0.5 rounded-full">3h Goal</span>
+                <div className="w-9 h-9 rounded-xl bg-[#F1EDFF] text-[#6C4CE3] flex items-center justify-center mb-3">
+                  <CheckCircle2 className="w-5 h-5" />
                 </div>
-                <p className="text-[11px] text-[#5133B8] mt-2">
-                  91% goal reached • 4-day study streak 🔥
-                </p>
+                <p className="text-sm font-bold text-[#241B3D]">Attendance</p>
               </div>
 
-              {/* Preview Stat 3 */}
-              <div className="p-4 rounded-2xl bg-brand-50/70 border border-[#E4DBFC]">
-                <p className="text-xs font-semibold text-[#5133B8]">Next Upcoming Exam</p>
-                <div className="flex items-baseline gap-2 mt-1">
-                  <span className="text-2xl font-extrabold text-[#5133B8]">Operating Systems</span>
+              <div className="p-4 rounded-2xl bg-[#F8F6FF] border border-[#E4DBFC]">
+                <div className="w-9 h-9 rounded-xl bg-[#F1EDFF] text-[#6C4CE3] flex items-center justify-center mb-3">
+                  <Clock className="w-5 h-5" />
                 </div>
-                <p className="text-[11px] text-[#5133B8] mt-2 font-bold flex items-center gap-1">
-                  <Clock className="w-3.5 h-3.5 text-[#6C4CE3]" />
-                  Countdown: 6 days left (Nov 30)
-                </p>
+                <p className="text-sm font-bold text-[#241B3D]">Study Tracker</p>
               </div>
-            </div>
 
-            {/* Simulated Task Preview */}
-            <div className="mt-4 p-4 rounded-2xl bg-[#F8F6FF] border border-[#E4DBFC] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
-              <div className="flex items-center gap-3">
-                <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping" />
-                <span className="font-bold text-[#241B3D]">Database Normalization Assignment</span>
-                <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-bold">High Priority</span>
+              <div className="p-4 rounded-2xl bg-[#F8F6FF] border border-[#E4DBFC]">
+                <div className="w-9 h-9 rounded-xl bg-[#F1EDFF] text-[#6C4CE3] flex items-center justify-center mb-3">
+                  <Calendar className="w-5 h-5" />
+                </div>
+                <p className="text-sm font-bold text-[#241B3D]">Exam Planner</p>
               </div>
-              <span className="text-[#756B8A] font-medium">Due Tomorrow (11:59 PM)</span>
+
+              <div className="p-4 rounded-2xl bg-[#F8F6FF] border border-[#E4DBFC]">
+                <div className="w-9 h-9 rounded-xl bg-[#F1EDFF] text-[#6C4CE3] flex items-center justify-center mb-3">
+                  <FileCheck className="w-5 h-5" />
+                </div>
+                <p className="text-sm font-bold text-[#241B3D]">Assignments</p>
+              </div>
             </div>
           </div>
 

@@ -1,12 +1,18 @@
-// In-memory OTP storage with TTL (10 minutes)
+import crypto from 'node:crypto';
+
+// In-memory OTP storage with TTL (10 minutes) and brute-force attempt limits
 const otpStore = new Map();
 const resetTokenStore = new Map();
+const MAX_OTP_ATTEMPTS = 5;
+
+const shouldExposeDebugOtp = () =>
+  process.env.NODE_ENV !== 'production' || process.env.ALLOW_DEV_OTP === 'true';
 
 /**
- * Generates a random 6-digit numeric OTP
+ * Generates a cryptographically strong random 6-digit numeric OTP
  */
 const generateCode = () => {
-  return Math.floor(100000 + Math.random() * 900000).toString();
+  return crypto.randomInt(100000, 1000000).toString();
 };
 
 /**
@@ -25,20 +31,22 @@ export const sendVerificationOTP = async (req, res) => {
     otpStore.set(email.toLowerCase().trim(), {
       otp,
       expiresAt,
+      attempts: 0,
       studentName: studentName || 'Student'
     });
 
-    console.log(`[AUTH] Verification OTP generated for ${email}: ${otp}`);
+    console.log(`[AUTH] Verification OTP generated for ${email}`);
 
     // In production with SMTP configured, send actual email here.
-    // Return OTP in response header or debug payload so UI / user can instantly verify even without SMTP.
-    res.json({
+    const response = {
       success: true,
       message: `Verification code sent to ${email}`,
-      // We pass the debugOtp to ensure students can test immediately without setting up third-party SMTP!
-      debugOtp: otp,
       expiresIn: '10 minutes'
-    });
+    };
+    if (shouldExposeDebugOtp()) {
+      response.debugOtp = otp;
+    }
+    res.json(response);
   } catch (error) {
     console.error('Error generating OTP:', error);
     res.status(500).json({ error: 'Failed to send verification code' });
@@ -68,6 +76,11 @@ export const verifyOTP = async (req, res) => {
     }
 
     if (record.otp !== otp.trim()) {
+      record.attempts = (record.attempts || 0) + 1;
+      if (record.attempts >= MAX_OTP_ATTEMPTS) {
+        otpStore.delete(normalizedEmail);
+        return res.status(429).json({ error: 'Too many invalid attempts. Please request a new OTP.' });
+      }
       return res.status(400).json({ error: 'Invalid verification code. Please check and try again.' });
     }
 
@@ -99,16 +112,20 @@ export const requestPasswordReset = async (req, res) => {
 
     resetTokenStore.set(normalizedEmail, {
       otp,
+      attempts: 0,
       expiresAt
     });
 
-    console.log(`[AUTH] Password reset OTP for ${normalizedEmail}: ${otp}`);
+    console.log(`[AUTH] Password reset OTP generated for ${normalizedEmail}`);
 
-    res.json({
+    const response = {
       success: true,
-      message: `Password reset OTP has been sent to ${email}`,
-      debugOtp: otp
-    });
+      message: `Password reset OTP has been sent to ${email}`
+    };
+    if (shouldExposeDebugOtp()) {
+      response.debugOtp = otp;
+    }
+    res.json(response);
   } catch (error) {
     console.error('Error requesting password reset:', error);
     res.status(500).json({ error: 'Failed to process password reset request' });
@@ -138,6 +155,11 @@ export const resetPassword = async (req, res) => {
     }
 
     if (record.otp !== otp.trim()) {
+      record.attempts = (record.attempts || 0) + 1;
+      if (record.attempts >= MAX_OTP_ATTEMPTS) {
+        resetTokenStore.delete(normalizedEmail);
+        return res.status(429).json({ error: 'Too many invalid attempts. Please request a new reset code.' });
+      }
       return res.status(400).json({ error: 'Invalid verification code.' });
     }
 

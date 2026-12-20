@@ -71,6 +71,10 @@ export const ProfilePage = () => {
       setProfileError('Student Name and Roll Number are required.');
       return;
     }
+    if (!/^[A-Za-z0-9\-_]{4,15}$/.test(formData.rollNumber.trim())) {
+      setProfileError('Roll number must be 4-15 alphanumeric characters (e.g. 21CS101).');
+      return;
+    }
 
     setLoading(true);
     try {

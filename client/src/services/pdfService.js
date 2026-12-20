@@ -1,6 +1,8 @@
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import { attendanceService } from './attendanceService';
+import { assignmentService } from './assignmentService';
+import { getLocalDateStr } from '../utils/dateUtils';
 
 export const pdfService = {
   /**
@@ -132,7 +134,7 @@ export const pdfService = {
     doc.text('Minimum 75% attendance is required to appear in semester examinations.', 14, finalY + 5);
 
     // Save PDF
-    doc.save(`Attendance_Report_${student?.rollNumber || 'Student'}_${new Date().toISOString().split('T')[0]}.pdf`);
+    doc.save(`Attendance_Report_${student?.rollNumber || 'Student'}_${getLocalDateStr()}.pdf`);
   },
 
   /**
@@ -197,7 +199,7 @@ export const pdfService = {
     const totalAssignments = (assignmentsList || []).length;
     const completedAssignments = (assignmentsList || []).filter(a => a.completed).length;
     const pendingAssignments = totalAssignments - completedAssignments;
-    const overdueAssignments = (assignmentsList || []).filter(a => !a.completed && a.dueDate && new Date(a.dueDate) < new Date()).length;
+    const overdueAssignments = (assignmentsList || []).filter(a => assignmentService.isOverdue(a.dueDate, a.completed)).length;
 
     // Metrics Table
     doc.autoTable({
@@ -238,6 +240,6 @@ export const pdfService = {
     doc.text('• Ensure all subjects maintain minimum 75% attendance to prevent hall-ticket shortage issues.', 20, recY + 30);
 
     // Save PDF
-    doc.save(`Productivity_Report_${student?.rollNumber || 'Student'}_${new Date().toISOString().split('T')[0]}.pdf`);
+    doc.save(`Productivity_Report_${student?.rollNumber || 'Student'}_${getLocalDateStr()}.pdf`);
   }
 };

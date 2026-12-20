@@ -1,12 +1,13 @@
 import { dbWrapper } from './firebase';
+import { getLocalDateStr } from '../utils/dateUtils';
 
 const ATTENDANCE_COLLECTION = 'attendance';
 
 /**
- * Normalizes a date string to YYYY-MM-DD when possible.
+ * Normalizes a date string to YYYY-MM-DD when possible (local timezone safe).
  */
 const normalizeDate = (dateStr) => {
-  if (!dateStr) return new Date().toISOString().split('T')[0];
+  if (!dateStr) return getLocalDateStr();
   return String(dateStr).trim().split('T')[0];
 };
 
@@ -361,7 +362,7 @@ export const attendanceService = {
     subjectId,
     subjectData,
     status,
-    date = new Date().toISOString().split('T')[0],
+    date = getLocalDateStr(),
     notes = ''
   ) => {
     if (status !== 'present' && status !== 'absent') {

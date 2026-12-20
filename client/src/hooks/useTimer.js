@@ -6,6 +6,11 @@ export const useTimer = (initialMinutes = 25, onComplete = null) => {
   const [isActive, setIsActive] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0); // for stopwatch
   const timerRef = useRef(null);
+  const onCompleteRef = useRef(onComplete);
+
+  useEffect(() => {
+    onCompleteRef.current = onComplete;
+  }, [onComplete]);
 
   const POMODORO_TIMES = {
     pomodoro: 25 * 60,
@@ -23,7 +28,7 @@ export const useTimer = (initialMinutes = 25, onComplete = null) => {
             if (prev <= 1) {
               clearInterval(timerRef.current);
               setIsActive(false);
-              if (onComplete) onComplete(mode);
+              if (onCompleteRef.current) onCompleteRef.current(mode);
               return 0;
             }
             return prev - 1;
@@ -35,7 +40,7 @@ export const useTimer = (initialMinutes = 25, onComplete = null) => {
     }
 
     return () => clearInterval(timerRef.current);
-  }, [isActive, mode, onComplete]);
+  }, [isActive, mode]);
 
   const start = () => setIsActive(true);
   const pause = () => setIsActive(false);
