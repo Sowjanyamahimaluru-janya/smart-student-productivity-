@@ -1,20 +1,20 @@
 import React, { useState, useEffect } from 'react';
-import { Calculator, ArrowRight, CheckCircle2, AlertTriangle, Sparkles, BookOpen } from 'lucide-react';
+import { Calculator, ArrowRight, CheckCircle2, AlertTriangle, Sparkles, BookOpen, Info } from 'lucide-react';
 import { attendanceService } from '../services/attendanceService';
 
 export const PredictionCalculator = ({ subjects = [] }) => {
   const [selectedSubjectId, setSelectedSubjectId] = useState('overall');
-  const [classesToAttend, setClassesToAttend] = useState(3);
-  const [classesToMiss, setClassesToMiss] = useState(0);
+  const [classesToAttendInput, setClassesToAttendInput] = useState('');
+  const [classesToMissInput, setClassesToMissInput] = useState('');
 
-  // Synchronize selection if subjects change
+  // Keep selection valid if subjects list changes
   useEffect(() => {
-    if (selectedSubjectId !== 'overall' && !subjects.some(s => s.id === selectedSubjectId)) {
+    if (selectedSubjectId !== 'overall' && !subjects.some((s) => s.id === selectedSubjectId)) {
       setSelectedSubjectId('overall');
     }
   }, [subjects, selectedSubjectId]);
 
-  // If no subjects added yet by the user
+  // Empty state when no subjects are registered
   if (!subjects || subjects.length === 0) {
     return (
       <div className="bg-white rounded-3xl p-6 border border-[#E4DBFC] shadow-soft">
@@ -23,14 +23,14 @@ export const PredictionCalculator = ({ subjects = [] }) => {
             <Calculator className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="font-bold text-[#241B3D] text-base flex items-center gap-2">
+            <h3 className="font-bold text-[#241B3D] text-base flex items-center gap-2 flex-wrap">
               Future Attendance Predictor
               <span className="text-[10px] bg-[#F1EDFF] text-[#6C4CE3] font-bold px-2.5 py-0.5 rounded-full border border-[#E4DBFC] flex items-center gap-1">
                 <Sparkles className="w-3 h-3" /> Live Simulator
               </span>
             </h3>
             <p className="text-xs text-[#756B8A]">
-              Calculates how attending or missing future classes impacts your semester eligibility.
+              Uses actual recorded Present and Absent sessions to simulate upcoming classes.
             </p>
           </div>
         </div>
@@ -38,53 +38,83 @@ export const PredictionCalculator = ({ subjects = [] }) => {
         <div className="mt-4 p-5 rounded-2xl bg-[#F8F6FF] border border-dashed border-[#E4DBFC] text-center text-xs text-[#756B8A]">
           <BookOpen className="w-7 h-7 text-[#A78BFA] mx-auto mb-2" />
           <p className="font-semibold text-[#241B3D]">No subjects added yet.</p>
-          <p className="mt-0.5">Add your first subject to start calculating future class attendance predictions.</p>
+          <p className="mt-0.5">Add your first subject and record attendance to simulate future classes.</p>
         </div>
       </div>
     );
   }
 
-  // Derive current subject stats or aggregate overall
+  // Derive current counts strictly from actual recorded attendance
   let currentAttended = 0;
   let currentTotal = 0;
   let subjectName = 'All Subjects Combined (Overall)';
 
   if (selectedSubjectId === 'overall') {
-    currentTotal = subjects.reduce((a, s) => a + (Number(s.totalClasses) || 0), 0);
-    currentAttended = subjects.reduce((a, s) => a + (Number(s.attendedClasses) || 0), 0);
+    const overall = attendanceService.computeOverallStats(subjects);
+    currentAttended = overall.attendedClasses;
+    currentTotal = overall.totalClasses;
   } else {
-    const sub = subjects.find(s => s.id === selectedSubjectId);
+    const sub = subjects.find((s) => s.id === selectedSubjectId);
     if (sub) {
-      currentTotal = Number(sub.totalClasses) || 0;
-      currentAttended = Number(sub.attendedClasses) || 0;
+      const stats = attendanceService.computeSubjectStats(sub);
+      currentAttended = stats.attendedClasses;
+      currentTotal = stats.totalClasses;
       subjectName = sub.subjectName;
     }
   }
 
+  const parsedAttend = classesToAttendInput === '' ? 0 : Math.max(0, parseInt(classesToAttendInput, 10) || 0);
+  const parsedMiss = classesToMissInput === '' ? 0 : Math.max(0, parseInt(classesToMissInput, 10) || 0);
+  const hasFutureInput = parsedAttend > 0 || parsedMiss > 0;
+
   const prediction = attendanceService.calculatePrediction(
     currentAttended,
     currentTotal,
-    classesToAttend,
-    classesToMiss
+    parsedAttend,
+    parsedMiss
   );
+
+  const handleNumberInput = (setter) => (e) => {
+    const val = e.target.value;
+    if (val === '') {
+      setter('');
+      return;
+    }
+    const num = Math.max(0, Math.min(500, parseInt(val, 10) || 0));
+    setter(String(num));
+  };
 
   return (
     <div className="bg-white rounded-3xl p-6 border border-[#E4DBFC] shadow-soft">
-      <div className="flex items-center gap-2.5 mb-4">
-        <div className="p-2.5 rounded-2xl bg-[#F1EDFF] text-[#6C4CE3]">
-          <Calculator className="w-5 h-5" />
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+        <div className="flex items-center gap-2.5">
+          <div className="p-2.5 rounded-2xl bg-[#F1EDFF] text-[#6C4CE3]">
+            <Calculator className="w-5 h-5" />
+          </div>
+          <div>
+            <h3 className="font-bold text-[#241B3D] text-base flex items-center gap-2 flex-wrap">
+              Future Attendance Predictor
+              <span className="text-[10px] bg-[#F1EDFF] text-[#6C4CE3] font-bold px-2.5 py-0.5 rounded-full border border-[#E4DBFC] flex items-center gap-1">
+                <Sparkles className="w-3 h-3" /> Live Simulator
+              </span>
+            </h3>
+            <p className="text-xs text-[#756B8A]">
+              Formula: (Current Attended + Future Attended) ÷ (Current Held + Future Attended + Future Missed) × 100
+            </p>
+          </div>
         </div>
-        <div>
-          <h3 className="font-bold text-[#241B3D] text-base flex items-center gap-2">
-            Future Attendance Predictor
-            <span className="text-[10px] bg-[#F1EDFF] text-[#6C4CE3] font-bold px-2.5 py-0.5 rounded-full border border-[#E4DBFC] flex items-center gap-1">
-              <Sparkles className="w-3 h-3" /> Live Simulator
-            </span>
-          </h3>
-          <p className="text-xs text-[#756B8A]">
-            Calculate what happens if you attend or miss upcoming classes based on actual saved records.
-          </p>
-        </div>
+        {(classesToAttendInput !== '' || classesToMissInput !== '') && (
+          <button
+            type="button"
+            onClick={() => {
+              setClassesToAttendInput('');
+              setClassesToMissInput('');
+            }}
+            className="text-xs font-bold text-[#6C4CE3] hover:text-[#5133B8] hover:underline self-start sm:self-center"
+          >
+            Clear inputs
+          </button>
+        )}
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
@@ -99,90 +129,200 @@ export const PredictionCalculator = ({ subjects = [] }) => {
             className="w-full text-sm rounded-xl border border-[#E4DBFC] px-3.5 py-2.5 bg-white text-[#241B3D] focus:outline-none focus:ring-2 focus:ring-[#6C4CE3]"
           >
             <option value="overall">All Subjects Combined (Overall)</option>
-            {subjects.map(s => (
-              <option key={s.id} value={s.id}>
-                {s.subjectName} {s.subjectCode ? `(${s.subjectCode})` : ''} - {s.percentage}%
-              </option>
-            ))}
+            {subjects.map((s) => {
+              const st = attendanceService.computeSubjectStats(s);
+              return (
+                <option key={s.id} value={s.id}>
+                  {s.subjectName} {s.subjectCode ? `(${s.subjectCode})` : ''} —{' '}
+                  {st.hasRecords ? `${st.percentage}% (${st.attendedClasses}/${st.totalClasses})` : 'No records yet'}
+                </option>
+              );
+            })}
           </select>
         </div>
 
-        {/* Future classes to attend */}
+        {/* Upcoming classes to attend */}
         <div>
           <label className="block text-xs font-bold text-emerald-700 uppercase tracking-wider mb-1">
-            Classes You Will Attend (+)
+            Upcoming Classes to Attend
           </label>
           <input
             type="number"
             min="0"
-            max="100"
-            value={classesToAttend}
-            onChange={(e) => setClassesToAttend(Math.max(0, parseInt(e.target.value, 10) || 0))}
+            max="500"
+            placeholder="0"
+            value={classesToAttendInput}
+            onChange={handleNumberInput(setClassesToAttendInput)}
             className="w-full text-sm rounded-xl border border-emerald-300 px-3.5 py-2.5 bg-white text-[#241B3D] focus:outline-none focus:ring-2 focus:ring-emerald-500"
           />
+          <p className="text-[11px] text-[#756B8A] mt-1">Future sessions you plan to attend</p>
         </div>
 
-        {/* Future classes missed */}
+        {/* Upcoming classes might miss */}
         <div>
           <label className="block text-xs font-bold text-rose-700 uppercase tracking-wider mb-1">
-            Classes You Might Miss (-)
+            Upcoming Classes You Might Miss
           </label>
           <input
             type="number"
             min="0"
-            max="100"
-            value={classesToMiss}
-            onChange={(e) => setClassesToMiss(Math.max(0, parseInt(e.target.value, 10) || 0))}
+            max="500"
+            placeholder="0"
+            value={classesToMissInput}
+            onChange={handleNumberInput(setClassesToMissInput)}
             className="w-full text-sm rounded-xl border border-rose-300 px-3.5 py-2.5 bg-white text-[#241B3D] focus:outline-none focus:ring-2 focus:ring-rose-500"
           />
+          <p className="text-[11px] text-[#756B8A] mt-1">Future sessions you might miss</p>
         </div>
       </div>
 
-      {/* Prediction Output Card */}
-      <div className={`p-4 rounded-2xl border transition-all ${
-        prediction.meetsThreshold 
-          ? 'bg-emerald-50/70 border-emerald-200' 
-          : 'bg-rose-50/70 border-rose-200'
-      }`}>
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className={`p-2.5 rounded-xl ${
-              prediction.meetsThreshold ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'
-            }`}>
-              {prediction.meetsThreshold ? <CheckCircle2 className="w-6 h-6" /> : <AlertTriangle className="w-6 h-6" />}
+      {/* Clear Current vs Predicted Comparison */}
+      <div className="grid grid-cols-1 lg:grid-cols-11 gap-4 items-stretch">
+        {/* CURRENT ATTENDANCE CARD */}
+        <div className="lg:col-span-5 p-4 rounded-2xl bg-[#F8F6FF] border border-[#E4DBFC] flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#756B8A]">
+                Current Recorded Attendance
+              </span>
+              <span
+                className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
+                  !prediction.hasCurrentRecords
+                    ? 'bg-[#F1EDFF] text-[#6C4CE3]'
+                    : prediction.isCurrentSafe
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'bg-rose-100 text-rose-800'
+                }`}
+              >
+                {!prediction.hasCurrentRecords
+                  ? 'No records'
+                  : prediction.isCurrentSafe
+                    ? 'Safe (≥ 75%)'
+                    : 'Below 75%'}
+              </span>
             </div>
-            <div>
-              <p className="text-xs text-[#756B8A] font-medium">Predicted Attendance for {subjectName}</p>
-              <div className="flex items-baseline gap-2">
-                <span className="text-xl font-bold text-[#756B8A] line-through opacity-70">
-                  {prediction.currentPercentage}%
-                </span>
-                <ArrowRight className="w-4 h-4 text-[#A78BFA]" />
-                <span className={`text-2xl font-extrabold ${
-                  prediction.meetsThreshold ? 'text-emerald-700' : 'text-rose-700'
-                }`}>
-                  {prediction.projectedPercentage}%
-                </span>
-              </div>
+            <p className="text-xs font-semibold text-[#241B3D] mt-1 truncate" title={subjectName}>
+              {subjectName}
+            </p>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span
+                className={`text-2xl font-extrabold ${
+                  !prediction.hasCurrentRecords
+                    ? 'text-[#241B3D]'
+                    : prediction.isCurrentSafe
+                      ? 'text-emerald-700'
+                      : 'text-rose-700'
+                }`}
+              >
+                {prediction.hasCurrentRecords ? `${prediction.currentPercentage}%` : '—'}
+              </span>
+              <span className="text-xs text-[#756B8A]">
+                {prediction.hasCurrentRecords
+                  ? `${prediction.currentAttended} attended / ${prediction.currentTotal} held`
+                  : 'No attendance records yet'}
+              </span>
             </div>
           </div>
-
-          <div className="text-right sm:border-l sm:border-[#E4DBFC] sm:pl-4 text-xs">
-            <p className="text-[#241B3D] font-medium">
-              Projected Attended: <strong className="text-[#241B3D]">{prediction.projectedAttended} / {prediction.projectedTotal}</strong>
+          {prediction.hasCurrentRecords && prediction.isCurrentBelow75 && (
+            <p className="text-[11px] text-rose-700 font-semibold mt-2">
+              Needs {prediction.currentClassesToReach75} more consecutive class
+              {prediction.currentClassesToReach75 === 1 ? '' : 'es'} to reach 75%.
             </p>
-            {prediction.classesToReach75 > 0 ? (
-              <p className="text-rose-700 font-bold mt-1">
-                ⚠️ Need {prediction.classesToReach75} consecutive classes to hit 75%
-              </p>
-            ) : prediction.projectedTotal > 0 ? (
-              <p className="text-emerald-700 font-bold mt-1">
-                🎉 Safe! You can miss up to {prediction.classesCanBunk} class{prediction.classesCanBunk === 1 ? '' : 'es'} without dropping below 75%.
-              </p>
+          )}
+          {prediction.hasCurrentRecords && prediction.isCurrentSafe && (
+            <p className="text-[11px] text-emerald-700 font-semibold mt-2">
+              Currently safe. Can miss up to {prediction.currentClassesCanMiss} class
+              {prediction.currentClassesCanMiss === 1 ? '' : 'es'} while staying ≥ 75%.
+            </p>
+          )}
+        </div>
+
+        {/* Arrow Separator */}
+        <div className="hidden lg:flex lg:col-span-1 items-center justify-center">
+          <div className="w-9 h-9 rounded-full bg-[#F1EDFF] text-[#6C4CE3] flex items-center justify-center border border-[#E4DBFC]">
+            <ArrowRight className="w-4 h-4" />
+          </div>
+        </div>
+
+        {/* PREDICTED ATTENDANCE CARD */}
+        <div
+          className={`lg:col-span-5 p-4 rounded-2xl border flex flex-col justify-between transition-all ${
+            !prediction.hasProjectedRecords
+              ? 'bg-[#F8F6FF] border-[#E4DBFC]'
+              : !hasFutureInput
+                ? 'bg-white border-[#E4DBFC]'
+                : prediction.meetsThreshold
+                  ? 'bg-emerald-50/70 border-emerald-200'
+                  : 'bg-rose-50/70 border-rose-200'
+          }`}
+        >
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#756B8A]">
+                Predicted Attendance
+              </span>
+              {prediction.hasProjectedRecords && (
+                <span
+                  className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full flex items-center gap-1 ${
+                    prediction.meetsThreshold
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'bg-rose-100 text-rose-800'
+                  }`}
+                >
+                  {prediction.meetsThreshold ? (
+                    <>
+                      <CheckCircle2 className="w-3 h-3" /> Safe
+                    </>
+                  ) : (
+                    <>
+                      <AlertTriangle className="w-3 h-3" /> Below 75%
+                    </>
+                  )}
+                </span>
+              )}
+            </div>
+
+            {prediction.hasProjectedRecords ? (
+              <>
+                <div className="mt-2 flex items-baseline gap-2">
+                  <span
+                    className={`text-2xl font-extrabold ${
+                      prediction.meetsThreshold ? 'text-emerald-700' : 'text-rose-700'
+                    }`}
+                  >
+                    {prediction.projectedPercentage}%
+                  </span>
+                  <span className="text-xs text-[#756B8A]">
+                    {prediction.projectedAttended} attended / {prediction.projectedTotal} held
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#756B8A] mt-1">
+                  {hasFutureInput
+                    ? `Simulation: +${prediction.futureAttended} present, +${prediction.futureMissed} absent.`
+                    : 'Enter upcoming classes above to simulate changes.'}
+                </p>
+              </>
             ) : (
-              <p className="text-[#756B8A] mt-1">Add classes or future attendance to calculate prediction.</p>
+              <div className="mt-2 flex items-start gap-2 text-xs text-[#756B8A]">
+                <Info className="w-4 h-4 text-[#6C4CE3] flex-shrink-0 mt-0.5" />
+                <p>
+                  No attendance records yet. Enter upcoming classes to attend or miss to preview your predicted percentage.
+                </p>
+              </div>
             )}
           </div>
+
+          {prediction.hasProjectedRecords && (
+            <p
+              className={`text-[11px] font-semibold mt-2 ${
+                prediction.meetsThreshold ? 'text-emerald-700' : 'text-rose-700'
+              }`}
+            >
+              {prediction.classesToReach75 > 0
+                ? `After this scenario, you would need ${prediction.classesToReach75} additional consecutive class${prediction.classesToReach75 === 1 ? '' : 'es'} to reach 75%.`
+                : `After this scenario, you can miss up to ${prediction.classesCanBunk} more class${prediction.classesCanBunk === 1 ? '' : 'es'} without dropping below 75%.`}
+            </p>
+          )}
         </div>
       </div>
     </div>

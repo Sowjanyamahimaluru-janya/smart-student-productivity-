@@ -1,5 +1,6 @@
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
+import { attendanceService } from './attendanceService';
 
 export const pdfService = {
   /**
@@ -38,19 +39,20 @@ export const pdfService = {
     doc.text(`Department: ${student?.department || 'N/A'}`, pageWidth / 2 + 10, 58);
     doc.text(`Academic Year: ${student?.academicYear || 'N/A'}`, pageWidth / 2 + 10, 68);
 
-    // Calculations strictly from actual records
-    const totalClasses = (attendanceList || []).reduce((acc, c) => acc + (Number(c.totalClasses) || 0), 0);
-    const attendedClasses = (attendanceList || []).reduce((acc, c) => acc + (Number(c.attendedClasses) || 0), 0);
-    const missedClasses = Math.max(0, totalClasses - attendedClasses);
-    const overallPct = totalClasses > 0 ? ((attendedClasses / totalClasses) * 100).toFixed(1) : '0.0';
+    // Calculations strictly from recorded Present + Absent sessions
+    const overall = attendanceService.computeOverallStats(attendanceList || []);
+    const totalClasses = overall.totalClasses;
+    const attendedClasses = overall.attendedClasses;
+    const missedClasses = overall.missedClasses;
+    const overallPctDisplay = overall.hasRecords ? `${overall.percentage.toFixed(1)}%` : 'No records';
 
     // Summary Metric Badges
     const cardY = 86;
     const cardWidth = (pageWidth - 28 - 9) / 4;
 
     const metrics = [
-      { label: 'Overall Attendance', val: `${overallPct}%`, color: totalClasses === 0 ? [117, 107, 138] : Number(overallPct) >= 75 ? [16, 185, 129] : [239, 68, 68] },
-      { label: 'Total Classes', val: `${totalClasses}`, color: [108, 76, 227] },
+      { label: 'Overall Attendance', val: overallPctDisplay, color: !overall.hasRecords ? [117, 107, 138] : overall.isSafe ? [16, 185, 129] : [239, 68, 68] },
+      { label: 'Total Classes Held', val: `${totalClasses}`, color: [108, 76, 227] },
       { label: 'Classes Attended', val: `${attendedClasses}`, color: [16, 185, 129] },
       { label: 'Classes Missed', val: `${missedClasses}`, color: [239, 68, 68] },
     ];
@@ -73,28 +75,25 @@ export const pdfService = {
 
     // Table with Faculty column
     const tableBody = (attendanceList || []).map((sub, i) => {
-      const tot = Number(sub.totalClasses) || 0;
-      const att = Number(sub.attendedClasses) || 0;
-      const mis = sub.missedClasses ?? Math.max(0, tot - att);
-      const pct = tot > 0 ? ((att / tot) * 100).toFixed(1) : '0.0';
-      const status = tot === 0 ? 'NO CLASSES' : Number(pct) >= 75 ? 'ELIGIBLE (>= 75%)' : 'SHORTAGE (< 75%)';
+      const stats = attendanceService.computeSubjectStats(sub);
+      const status = !stats.hasRecords ? 'NO RECORDS' : stats.isSafe ? 'SAFE (>= 75%)' : 'BELOW 75%';
       return [
         i + 1,
         sub.subjectName,
         sub.subjectCode || '—',
         sub.facultyName || '—',
-        tot,
-        att,
-        mis,
-        `${pct}%`,
+        stats.totalClasses,
+        stats.attendedClasses,
+        stats.missedClasses,
+        stats.hasRecords ? `${stats.percentage.toFixed(1)}%` : '—',
         status
       ];
     });
 
     doc.autoTable({
       startY: 114,
-      head: [['#', 'Subject Name', 'Code', 'Faculty', 'Total', 'Attended', 'Missed', 'Percentage', 'Status']],
-      body: tableBody.length > 0 ? tableBody : [['-', 'No subjects registered yet', '-', '-', 0, 0, 0, '0.0%', 'NO DATA']],
+      head: [['#', 'Subject Name', 'Code', 'Faculty', 'Held', 'Attended', 'Missed', 'Percentage', 'Status']],
+      body: tableBody.length > 0 ? tableBody : [['-', 'No subjects registered yet', '-', '-', 0, 0, 0, '—', 'NO RECORDS']],
       theme: 'grid',
       headStyles: {
         fillColor: [108, 76, 227], // #6C4CE3 Primary purple
@@ -114,11 +113,11 @@ export const pdfService = {
       },
       didParseCell: (data) => {
         if (data.section === 'body' && data.column.index === 8) {
-          if (data.cell.raw && data.cell.raw.includes('ELIGIBLE')) {
+          if (data.cell.raw && data.cell.raw.includes('SAFE')) {
             data.cell.styles.textColor = [16, 185, 129];
-          } else if (data.cell.raw && data.cell.raw.includes('SHORTAGE')) {
+          } else if (data.cell.raw && data.cell.raw.includes('BELOW 75')) {
             data.cell.styles.textColor = [239, 68, 68];
-          } else if (data.cell.raw && data.cell.raw.includes('NO CLASSES')) {
+          } else if (data.cell.raw && data.cell.raw.includes('NO RECORDS')) {
             data.cell.styles.textColor = [117, 107, 138];
           }
         }
@@ -185,10 +184,10 @@ export const pdfService = {
     doc.setFontSize(11);
     doc.text(`Tier: ${tier}`, pageWidth - 90, scoreY + 18);
 
-    // Attendance Calculations
-    const totalClasses = (attendanceList || []).reduce((a, c) => a + (Number(c.totalClasses) || 0), 0);
-    const attendedClasses = (attendanceList || []).reduce((a, c) => a + (Number(c.attendedClasses) || 0), 0);
-    const overallAttPct = totalClasses > 0 ? ((attendedClasses / totalClasses) * 100).toFixed(1) : '0.0';
+    // Attendance Calculations strictly from recorded Present + Absent sessions
+    const overallAtt = attendanceService.computeOverallStats(attendanceList || []);
+    const totalClasses = overallAtt.totalClasses;
+    const overallAttPct = overallAtt.hasRecords ? `${overallAtt.percentage.toFixed(1)}%` : 'No records yet';
 
     // Study Sessions Calculations
     const totalMinutes = (studySessionsList || []).reduce((acc, s) => acc + (Number(s.durationMinutes) || 0), 0);
@@ -205,8 +204,8 @@ export const pdfService = {
       startY: 118,
       head: [['Module', 'Metric', 'Value', 'Assessment']],
       body: [
-        ['Attendance', 'Total Classes', `${totalClasses}`, 'Official Academic Record'],
-        ['Attendance', 'Overall Attendance %', `${overallAttPct}%`, totalClasses === 0 ? 'No courses added' : Number(overallAttPct) >= 75 ? 'Target >= 75% Met' : 'Shortage (<75%)'],
+        ['Attendance', 'Total Classes Held', `${totalClasses}`, 'Recorded Present + Absent only'],
+        ['Attendance', 'Overall Attendance %', overallAttPct, !overallAtt.hasRecords ? 'No attendance records yet' : overallAtt.isSafe ? 'Safe (>= 75%)' : `Below 75% (Need ${overallAtt.classesToReach75} more)`],
         ['Study Tracker', 'Total Study Hours Logged', `${totalHours} hrs (${totalMinutes} mins)`, `${studySessionsList?.length || 0} active study sessions`],
         ['Study Tracker', 'Daily Study Goal', `${student?.dailyGoalHours || 3} hours/day`, 'Standard Goal'],
         ['Assignments', 'Completed Tasks', `${completedAssignments} of ${totalAssignments}`, `${totalAssignments > 0 ? Math.round((completedAssignments / totalAssignments) * 100) : 0}% completion rate`],

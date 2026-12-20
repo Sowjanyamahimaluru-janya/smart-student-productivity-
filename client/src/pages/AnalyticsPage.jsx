@@ -58,20 +58,25 @@ export const AnalyticsPage = () => {
     };
   }, [user?.uid]);
 
-  // 1. Attendance Metrics strictly from actual records
-  const totalClasses = attendanceList.reduce((acc, c) => acc + (Number(c.totalClasses) || 0), 0);
-  const attendedClasses = attendanceList.reduce((acc, c) => acc + (Number(c.attendedClasses) || 0), 0);
-  const overallAttendancePct = totalClasses > 0 ? Math.round((attendedClasses / totalClasses) * 100) : 0;
+  // 1. Attendance Metrics strictly from recorded Present + Absent sessions
+  const attendanceStats = attendanceService.computeOverallStats(attendanceList);
+  const totalClasses = attendanceStats.totalClasses;
+  const attendedClasses = attendanceStats.attendedClasses;
+  const overallAttendancePct = attendanceStats.hasRecords ? Math.round(attendanceStats.percentage) : 0;
 
   // Attendance Chart Data (Subject-wise)
-  const attendanceChartData = attendanceList.map(s => ({
-    name: s.subjectCode || s.subjectName.substring(0, 10),
-    fullName: s.subjectName,
-    percentage: Number(s.percentage) || 0,
-    attended: Number(s.attendedClasses) || 0,
-    total: Number(s.totalClasses) || 0,
-    target: 75
-  }));
+  const attendanceChartData = attendanceList.map(s => {
+    const st = attendanceService.computeSubjectStats(s);
+    return {
+      name: s.subjectCode || s.subjectName.substring(0, 10),
+      fullName: s.subjectName,
+      percentage: st.hasRecords ? st.percentage : 0,
+      hasRecords: st.hasRecords,
+      attended: st.attendedClasses,
+      total: st.totalClasses,
+      target: 75
+    };
+  });
 
   // 2. Study Hours Metrics
   const studyStats = studyService.calculateStats(studySessionsList, profile?.dailyGoalHours || 3);
@@ -237,11 +242,11 @@ export const AnalyticsPage = () => {
               </p>
             </div>
             <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${
-              totalClasses === 0
+              !attendanceStats.hasRecords
                 ? 'bg-[#F1EDFF] text-[#6C4CE3]'
-                : overallAttendancePct >= 75 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
+                : attendanceStats.isSafe ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
             }`}>
-              Overall: {overallAttendancePct}%
+              {attendanceStats.hasRecords ? `Overall: ${attendanceStats.percentage}%` : 'No records yet'}
             </span>
           </div>
 
@@ -253,13 +258,18 @@ export const AnalyticsPage = () => {
                   <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#756B8A' }} />
                   <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: '#756B8A' }} />
                   <Tooltip 
-                    formatter={(val, name, item) => [`${val}% (${item.payload.attended}/${item.payload.total} classes)`, 'Attendance']}
+                    formatter={(val, name, item) => [
+                      item.payload.hasRecords
+                        ? `${val}% (${item.payload.attended}/${item.payload.total} recorded)`
+                        : 'No attendance records yet',
+                      'Attendance'
+                    ]}
                     labelFormatter={(label, item) => item[0]?.payload?.fullName || label}
                   />
                   <ReferenceLine y={75} stroke="#ef4444" strokeDasharray="3 3" label={{ value: '75% Min', fill: '#ef4444', fontSize: 10 }} />
                   <Bar dataKey="percentage" radius={[6, 6, 0, 0]}>
                     {attendanceChartData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.total === 0 ? '#C7B6FB' : entry.percentage >= 75 ? '#6C4CE3' : '#ef4444'} />
+                      <Cell key={`cell-${index}`} fill={!entry.hasRecords ? '#C7B6FB' : entry.percentage >= 75 ? '#6C4CE3' : '#ef4444'} />
                     ))}
                   </Bar>
                 </BarChart>
@@ -359,25 +369,25 @@ export const AnalyticsPage = () => {
             </p>
 
             <div className="space-y-3 text-xs">
-              {totalClasses > 0 && overallAttendancePct < 75 ? (
+              {attendanceStats.isBelowThreshold ? (
                 <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-rose-800 flex items-start gap-2.5">
                   <AlertTriangle className="w-4 h-4 text-rose-600 flex-shrink-0 mt-0.5" />
                   <div>
-                    <strong>Attendance Shortage Risk:</strong> Overall attendance is {overallAttendancePct}%. Prioritize attending all upcoming lecture sessions to regain examination eligibility.
+                    <strong>Attendance Shortage Risk:</strong> Overall attendance is {attendanceStats.percentage}%. Attend the next {attendanceStats.classesToReach75} consecutive class{attendanceStats.classesToReach75 === 1 ? '' : 'es'} to reach 75%.
                   </div>
                 </div>
-              ) : totalClasses > 0 ? (
+              ) : attendanceStats.hasRecords ? (
                 <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-2xl text-emerald-800 flex items-start gap-2.5">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" />
                   <div>
-                    <strong>Attendance Safeguard:</strong> Excellent standing! Your {overallAttendancePct}% attendance is comfortably above the 75% college rule.
+                    <strong>Attendance Safeguard:</strong> Excellent standing! Your {attendanceStats.percentage}% attendance is safely above the 75% college rule.
                   </div>
                 </div>
               ) : (
                 <div className="p-3 bg-[#F1EDFF] border border-[#E4DBFC] rounded-2xl text-[#241B3D] flex items-start gap-2.5">
                   <CalendarCheck className="w-4 h-4 text-[#6C4CE3] flex-shrink-0 mt-0.5" />
                   <div>
-                    <strong>Welcome:</strong> Add your courses in Attendance Management to begin tracking attendance benchmarks.
+                    <strong>No attendance records yet:</strong> Record Present or Absent sessions in Attendance Management to begin tracking benchmarks.
                   </div>
                 </div>
               )}

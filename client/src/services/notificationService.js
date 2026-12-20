@@ -1,4 +1,5 @@
 import { dbWrapper } from './firebase';
+import { attendanceService } from './attendanceService';
 
 const NOTIFICATIONS_COLLECTION = 'notifications';
 
@@ -45,17 +46,16 @@ export const notificationService = {
     const now = new Date();
     const todayStr = now.toISOString().split('T')[0];
 
-    // 1. Low Attendance Alerts (< 75%)
+    // 1. Low Attendance Alerts (< 75%) strictly from recorded Present + Absent sessions
+    const activeAttendanceAlertRefs = new Set();
     attendanceList.forEach(subject => {
-      const total = Number(subject.totalClasses) || 0;
-      const attended = Number(subject.attendedClasses) || 0;
-      const pct = total > 0 ? (attended / total) * 100 : 100;
-      if (total > 0 && pct < 75) {
-        const needed = Math.max(1, Math.ceil(3 * total - 4 * attended));
+      const stats = attendanceService.computeSubjectStats(subject);
+      if (stats.hasRecords && stats.isBelowThreshold) {
+        activeAttendanceAlertRefs.add(subject.id);
         generated.push({
           type: 'attendance',
           title: `Low Attendance: ${subject.subjectName}`,
-          message: `Your current attendance is ${Math.round(pct)}%. You need to attend the next ${needed} consecutive class${needed > 1 ? 'es' : ''} to meet the 75% requirement.`,
+          message: `Your recorded attendance is ${stats.percentage}% (${stats.attendedClasses}/${stats.totalClasses}). Attend the next ${stats.classesToReach75} consecutive class${stats.classesToReach75 > 1 ? 'es' : ''} to reach 75%.`,
           urgency: 'high',
           referenceId: subject.id,
           createdAt: new Date().toISOString(),
@@ -134,10 +134,23 @@ export const notificationService = {
       });
     }
 
-    // Merge generated notifications into DB if not already present
+    // Merge generated notifications into DB and clear stale attendance alerts
+    // (e.g. alerts generated before unrecorded classes were excluded or after recovery)
     const existing = await notificationService.getNotifications(userId);
+    for (const old of existing) {
+      if (old.type === 'attendance') {
+        const matchingActive = generated.find(
+          g => g.type === 'attendance' && g.referenceId === old.referenceId
+        );
+        if (!matchingActive || old.message !== matchingActive.message) {
+          await dbWrapper.deleteItem(NOTIFICATIONS_COLLECTION, old.id);
+        }
+      }
+    }
+
+    const remaining = await notificationService.getNotifications(userId);
     for (const item of generated) {
-      const alreadyExists = existing.some(e => 
+      const alreadyExists = remaining.some(e => 
         e.title === item.title && 
         e.message === item.message
       );

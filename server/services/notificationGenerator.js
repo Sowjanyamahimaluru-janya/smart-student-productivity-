@@ -16,21 +16,48 @@ export function generateStudentNotifications({
   const now = new Date();
   const todayStr = now.toISOString().split('T')[0];
 
-  // 1. Attendance Alerts
+  // 1. Attendance Alerts strictly from recorded Present + Absent sessions
   attendanceList.forEach(subject => {
-    const total = Number(subject.totalClasses) || 0;
-    const attended = Number(subject.attendedClasses) || 0;
-    const pct = total > 0 ? (attended / total) * 100 : 100;
+    const rawHistory = Array.isArray(subject.history) ? subject.history : [];
+    const validHistory = rawHistory.filter(h => h && (h.status === 'present' || h.status === 'absent'));
+    const presentFromHistory = validHistory.filter(h => h.status === 'present').length;
+    const absentFromHistory = validHistory.filter(h => h.status === 'absent').length;
 
-    if (total > 0 && pct < 75) {
-      // Calculate how many consecutive classes are needed to reach 75%
-      // (attended + x) / (total + x) >= 0.75 => x >= (0.75 * total - attended) / 0.25 = 3 * total - 4 * attended
-      const needed = Math.max(1, Math.ceil(3 * total - 4 * attended));
+    let baselineAttended = 0;
+    let baselineMissed = 0;
+    if (subject.calculationVersion === 2 || subject.hasExplicitBaseline === true) {
+      baselineAttended = Math.max(0, Math.floor(Number(subject.baselineAttended) || 0));
+      baselineMissed = Math.max(0, Math.floor(Number(subject.baselineMissed) || 0));
+    } else {
+      const storedTotal = Math.max(0, Math.floor(Number(subject.totalClasses) || 0));
+      const storedAttended = Math.max(0, Math.floor(Number(subject.attendedClasses) || 0));
+      const storedMissed = Math.max(
+        0,
+        subject.missedClasses !== undefined && subject.missedClasses !== null
+          ? Math.floor(Number(subject.missedClasses) || 0)
+          : Math.max(0, storedTotal - storedAttended)
+      );
+      const extraAttended = Math.max(0, storedAttended - presentFromHistory);
+      const extraMissed = Math.max(0, storedMissed - absentFromHistory);
+      if (extraAttended > 0) {
+        baselineAttended = extraAttended;
+        baselineMissed = extraMissed;
+      }
+    }
+
+    const attended = baselineAttended + presentFromHistory;
+    const missed = baselineMissed + absentFromHistory;
+    const total = attended + missed;
+
+    // Never show shortage alerts when no attendance has been recorded
+    if (total > 0 && 4 * attended < 3 * total) {
+      const pct = Number(((attended / total) * 100).toFixed(1));
+      const needed = Math.max(1, 3 * total - 4 * attended);
       notifications.push({
         id: `att-alert-${subject.id || subject.subjectName}`,
         type: 'attendance',
         title: `Low Attendance in ${subject.subjectName}`,
-        message: `Your attendance is currently ${Math.round(pct)}% (below 75%). You must attend the next ${needed} consecutive class${needed > 1 ? 'es' : ''} to recover.`,
+        message: `Your recorded attendance is ${pct}% (${attended}/${total}). You must attend the next ${needed} consecutive class${needed > 1 ? 'es' : ''} to reach 75%.`,
         urgency: 'high',
         timestamp: new Date().toISOString(),
         read: false

@@ -37,11 +37,12 @@ export const ReportsPage = () => {
     };
   }, [user?.uid]);
 
-  // Overall attendance calculation strictly from actual records
-  const totalClasses = attendanceList.reduce((acc, c) => acc + (Number(c.totalClasses) || 0), 0);
-  const attendedClasses = attendanceList.reduce((acc, c) => acc + (Number(c.attendedClasses) || 0), 0);
-  const missedClasses = Math.max(0, totalClasses - attendedClasses);
-  const overallPct = totalClasses > 0 ? ((attendedClasses / totalClasses) * 100).toFixed(1) : '0.0';
+  // Overall attendance calculation strictly from recorded Present + Absent sessions
+  const attendanceStats = attendanceService.computeOverallStats(attendanceList);
+  const totalClasses = attendanceStats.totalClasses;
+  const attendedClasses = attendanceStats.attendedClasses;
+  const missedClasses = attendanceStats.missedClasses;
+  const overallPct = attendanceStats.hasRecords ? attendanceStats.percentage.toFixed(1) : 'N/A';
 
   // Overall productivity calculation
   const totalAssignments = assignmentsList.length;
@@ -50,7 +51,7 @@ export const ReportsPage = () => {
   const studyStats = studyService.calculateStats(studySessionsList, profile?.dailyGoalHours || 3);
   
   const productivityScore = Math.min(100, Math.round(
-    (Number(overallPct) / 100) * 35 +
+    (attendanceStats.hasRecords ? (attendanceStats.percentage / 100) * 35 : 0) +
     (assignmentPct / 100) * 35 +
     Math.min(1.0, studyStats.weeklyMinutes / ((profile?.dailyGoalHours || 3) * 60 * 7)) * 30 || 0
   ));
@@ -75,7 +76,7 @@ export const ReportsPage = () => {
 
   const handleShareReport = async () => {
     const summaryText = `🎓 Academic Performance Summary for ${profile?.studentName || 'Student'} (${profile?.rollNumber || 'Active'}):\n` +
-      `• Overall Attendance: ${overallPct}% (${attendedClasses}/${totalClasses} classes)\n` +
+      `• Overall Attendance: ${attendanceStats.hasRecords ? `${overallPct}% (${attendedClasses}/${totalClasses} recorded)` : 'No attendance records yet'}\n` +
       `• Productivity Score: ${productivityScore}/100\n` +
       `• Completed Tasks: ${completedAssignments}/${totalAssignments}\n` +
       `• Total Study Logged: ${studyStats.weeklyHours} hrs this week\n` +
@@ -146,8 +147,8 @@ export const ReportsPage = () => {
               </div>
               <div className="flex justify-between">
                 <span className="text-[#756B8A]">Overall Attendance:</span>
-                <strong className={totalClasses === 0 ? 'text-[#756B8A]' : Number(overallPct) >= 75 ? 'text-emerald-700 font-bold' : 'text-rose-700 font-bold'}>
-                  {overallPct}% ({totalClasses === 0 ? 'No Classes' : Number(overallPct) >= 75 ? 'Eligible' : 'Shortage'})
+                <strong className={!attendanceStats.hasRecords ? 'text-[#756B8A]' : attendanceStats.isSafe ? 'text-emerald-700 font-bold' : 'text-rose-700 font-bold'}>
+                  {attendanceStats.hasRecords ? `${overallPct}% (${attendanceStats.isSafe ? 'Safe' : 'Below 75%'})` : 'No attendance records yet'}
                 </strong>
               </div>
               <div className="flex justify-between">

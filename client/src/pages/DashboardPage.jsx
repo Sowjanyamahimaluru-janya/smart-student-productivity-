@@ -93,14 +93,13 @@ export const DashboardPage = () => {
     });
   }, [user?.uid, attendanceList, assignmentsList, examsList, studySessionsList, profile?.dailyGoalHours]);
 
-  // Calculate Attendance Overview strictly from actual records
-  const totalClasses = attendanceList.reduce((acc, curr) => acc + (Number(curr.totalClasses) || 0), 0);
-  const attendedClasses = attendanceList.reduce((acc, curr) => acc + (Number(curr.attendedClasses) || 0), 0);
-  const missedClasses = Math.max(0, totalClasses - attendedClasses);
-  const overallAttendancePct = totalClasses > 0 
-    ? Number(((attendedClasses / totalClasses) * 100).toFixed(1)) 
-    : 0; // 0% if no classes held
-  const isAttendanceGood = totalClasses > 0 && overallAttendancePct >= 75;
+  // Calculate Attendance Overview strictly from recorded Present + Absent sessions
+  const attendanceStats = attendanceService.computeOverallStats(attendanceList);
+  const totalClasses = attendanceStats.totalClasses;
+  const attendedClasses = attendanceStats.attendedClasses;
+  const missedClasses = attendanceStats.missedClasses;
+  const overallAttendancePct = attendanceStats.hasRecords ? attendanceStats.percentage : 0;
+  const isAttendanceGood = attendanceStats.isSafe;
 
   // Calculate Study Tracker Stats
   const studyStats = studyService.calculateStats(studySessionsList, profile?.dailyGoalHours || 3);
@@ -200,24 +199,34 @@ export const DashboardPage = () => {
                 </div>
               </div>
 
-              <div className="mt-3 flex items-baseline gap-2">
+              <div className="mt-3 flex items-baseline gap-2 flex-wrap">
                 <span className={`text-3xl sm:text-4xl font-extrabold ${
-                  totalClasses === 0 
+                  !attendanceStats.hasRecords
                     ? 'text-[#241B3D]' 
                     : isAttendanceGood ? 'text-emerald-600' : 'text-rose-600'
                 }`}>
-                  {overallAttendancePct}%
+                  {attendanceStats.hasRecords ? `${overallAttendancePct}%` : '—'}
                 </span>
                 <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${
-                  totalClasses === 0
+                  !attendanceStats.hasRecords
                     ? 'bg-[#F1EDFF] text-[#6C4CE3]'
                     : isAttendanceGood 
                       ? 'bg-emerald-100 text-emerald-800' 
                       : 'bg-rose-100 text-rose-800'
                 }`}>
-                  {totalClasses === 0 ? 'No Classes' : isAttendanceGood ? '≥ 75% Safe' : '< 75% Shortage'}
+                  {!attendanceStats.hasRecords ? 'No records yet' : isAttendanceGood ? 'Safe (≥ 75%)' : 'Below 75%'}
                 </span>
               </div>
+              {attendanceStats.isBelowThreshold && (
+                <p className="text-[11px] text-rose-600 font-semibold mt-2">
+                  Attend {attendanceStats.classesToReach75} more consecutive class{attendanceStats.classesToReach75 === 1 ? '' : 'es'} to reach 75%.
+                </p>
+              )}
+              {!attendanceStats.hasRecords && (
+                <p className="text-[11px] text-[#756B8A] mt-2">
+                  No attendance records yet. Only recorded Present/Absent sessions count.
+                </p>
+              )}
 
               <div className="mt-4 grid grid-cols-2 gap-2 text-xs">
                 <div className="p-2.5 rounded-2xl bg-[#F8F6FF] border border-[#E4DBFC]">
